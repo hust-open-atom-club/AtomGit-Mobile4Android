@@ -17,6 +17,11 @@ data class FeedEvent(
     val noteableIid: Int?,
     val actionUrl: String?,
     val projectUrl: String?,
+    val authorName: String? = null,
+    val authorAvatarUrl: String? = null,
+    val noteBody: String? = null,
+    val commitTitle: String? = null,
+    val ref: String? = null,
 ) {
     /** 账号 + 项目 + 时间 + 动作；评论再加 note id。 */
     val dedupeKey: String

@@ -17,6 +17,11 @@ fun EventDto.toFeedEvent(accountId: String): FeedEvent = FeedEvent(
     noteableIid = note?.noteableIid,
     actionUrl = links?.actionType,
     projectUrl = links?.project,
+    authorName = author?.name,
+    authorAvatarUrl = author?.avatarUrl,
+    noteBody = note?.body,
+    commitTitle = pushData?.commitTitle,
+    ref = pushData?.ref,
 )
 
 /**

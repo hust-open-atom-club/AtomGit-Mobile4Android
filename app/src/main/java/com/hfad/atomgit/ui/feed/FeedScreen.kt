@@ -1,24 +1,305 @@
 package com.hfad.atomgit.ui.feed
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.hfad.atomgit.ui.components.PlaceholderScreen
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hfad.atomgit.data.model.FeedEvent
+import com.hfad.atomgit.data.remote.error.ApiError
+import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
+import com.hfad.atomgit.ui.components.Avatar
+import com.hfad.atomgit.ui.components.CenteredLoading
+import com.hfad.atomgit.ui.components.CenteredMessage
+import com.hfad.atomgit.ui.components.LoadMoreFooter
+import com.hfad.atomgit.ui.issue.formatIssueDisplayTime
+import com.hfad.atomgit.ui.profile.ProfileReposScreen
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/**
- * 动态入口
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
     listState: LazyListState,
     onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
+    onOpenPull: (owner: String, repo: String, number: Int) -> Unit,
+    onOpenRepo: (owner: String, repo: String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: FeedViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var choosingProject by rememberSaveable { mutableStateOf(false) }
+    val scrollStates = rememberSaveableStateHolder()
+    val uriHandler = LocalUriHandler.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { viewModel.start() }
+
+    if (choosingProject) {
+        ModalBottomSheet(
+            onDismissRequest = { choosingProject = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Box(Modifier.fillMaxHeight(0.9f)) {
+                ProfileReposScreen(
+                    onBack = { choosingProject = false },
+                    onOpenRepo = { owner, repo ->
+                        viewModel.selectProject(FeedProject(owner, repo))
+                        choosingProject = false
+                    },
+                )
+            }
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        scrollStates.SaveableStateProvider(state.project?.key ?: state.source.name) {
+            val sourceListState = if (state.source == FeedSource.Mine) listState else rememberLazyListState()
+            FeedContent(
+                state = state,
+                listState = sourceListState,
+                onSelectSource = viewModel::selectSource,
+                onChooseProject = { choosingProject = true },
+                onRefresh = viewModel::refresh,
+                onRetry = viewModel::retry,
+                onLoadMore = viewModel::loadMore,
+                onOpenEvent = { event ->
+                    when (val target = event.target(state.project)) {
+                        is FeedTarget.Issue -> onOpenIssue(target.project.owner, target.project.repo, target.number)
+                        is FeedTarget.Pull -> onOpenPull(target.project.owner, target.project.repo, target.number)
+                        is FeedTarget.Repository -> onOpenRepo(target.project.owner, target.project.repo)
+                        is FeedTarget.Web -> {
+                            if (runCatching { uriHandler.openUri(target.url) }.isFailure) {
+                                scope.launch { snackbar.showSnackbar("无法打开网页") }
+                            }
+                        }
+                        null -> Unit
+                    }
+                },
+            )
+        }
+        SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedContent(
+    state: FeedUiState,
+    listState: LazyListState,
+    onSelectSource: (FeedSource) -> Unit,
+    onChooseProject: () -> Unit,
+    onRefresh: () -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenEvent: (FeedEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PlaceholderScreen(
-        title = "动态",
-        testTag = "screen-feed",
-        listState = listState,
-        onOpenIssue = onOpenIssue,
-        modifier = modifier,
-    )
+    val feed = state.feed
+    val colors = MaterialTheme.colorScheme
+    val pullState = rememberPullToRefreshState()
+    val refreshing = feed.isLoading && feed.loaded
+    val now = remember(feed.syncedAt) { System.currentTimeMillis() }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.surface)
+            .testTag("screen-feed"),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryTabRow(
+                selectedTabIndex = state.source.ordinal,
+                modifier = Modifier.weight(1f),
+                containerColor = colors.surface,
+                contentColor = colors.onSurface,
+            ) {
+                FeedSource.entries.forEach { source ->
+                    Tab(
+                        selected = state.source == source,
+                        onClick = { onSelectSource(source) },
+                        text = { Text(if (source == FeedSource.Mine) "本人" else "项目") },
+                        selectedContentColor = colors.onSurface,
+                        unselectedContentColor = colors.onSurfaceVariant,
+                        modifier = Modifier.testTag(if (source == FeedSource.Mine) "feed-source-mine" else "feed-source-project"),
+                    )
+                }
+            }
+            if (state.project != null) {
+                TextButton(
+                    onClick = onChooseProject,
+                    modifier = Modifier.widthIn(max = 160.dp).testTag("feed-choose-project"),
+                ) {
+                    Text(state.project.key, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (state.needsProject) {
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("选择项目查看动态", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                TextButton(onClick = onChooseProject, modifier = Modifier.testTag("feed-choose-project")) {
+                    Text("选择项目")
+                }
+            }
+            return@Column
+        }
+        if (feed.error != null && feed.items.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.errorContainer)
+                    .padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(feed.error.message(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onRetry) { Text("重试") }
+            }
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            modifier = Modifier.weight(1f),
+            indicator = { AtomPullRefreshIndicator(pullState, refreshing) },
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                feed.syncedAt?.takeIf { feed.items.isNotEmpty() }?.let { time ->
+                    item(key = "sync-time") {
+                        val label = remember(time) {
+                            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(time))
+                        }
+                        Text(
+                            "更新于 $label",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                when {
+                    feed.isLoading && !feed.loaded -> item {
+                        CenteredLoading(Modifier.fillParentMaxSize())
+                    }
+                    feed.items.isEmpty() && feed.error != null -> item {
+                        CenteredMessage(feed.error.message(), Modifier.fillParentMaxSize(), onRetry)
+                    }
+                    feed.items.isEmpty() -> item {
+                        CenteredMessage(
+                            if (state.project == null) "暂无本人动态" else "这个项目暂无动态",
+                            if (feed.endReached) Modifier.fillParentMaxSize() else Modifier.padding(vertical = 32.dp),
+                        )
+                    }
+                    else -> items(feed.items, key = { it.dedupeKey }) { event ->
+                        FeedRow(event, state.project, now) { onOpenEvent(event) }
+                        HorizontalDivider(Modifier.padding(start = 68.dp), color = colors.outlineVariant)
+                    }
+                }
+                if (feed.loaded && !feed.endReached && feed.error == null && !feed.isLoading) {
+                    item(key = "load-more") {
+                        LoadMoreFooter(feed.items.size, listState, feed.isLoadingMore, onLoadMore)
+                        TextButton(
+                            onClick = onLoadMore,
+                            enabled = !feed.isLoadingMore,
+                            modifier = Modifier.fillMaxWidth().testTag("feed-load-more"),
+                        ) { Text(if (feed.isLoadingMore) "加载中…" else "加载更多") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val target = event.target(project)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = target != null, onClick = onClick)
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Avatar(event.actorLabel, event.authorAvatarUrl)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(event.actorLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(event.actionLabel, style = MaterialTheme.typography.bodyMedium)
+            val source = event.projectName?.takeIf { it.isNotBlank() } ?: project?.key
+            source?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+            event.contentLabel?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            event.ref?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+            formatIssueDisplayTime(event.createdAt, now)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (target is FeedTarget.Web) {
+                Text("在网页查看", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+            }
+        }
+    }
+}
+
+private fun ApiError.message(): String = when (this) {
+    ApiError.Unauthorized -> "登录状态已失效，请重新登录"
+    ApiError.Forbidden -> "没有查看动态的权限"
+    ApiError.NotFound -> "项目不存在或无法访问"
+    ApiError.Network -> "网络连接失败"
+    is ApiError.RateLimited -> "请求过于频繁，请稍后重试"
+    else -> "动态加载失败"
 }

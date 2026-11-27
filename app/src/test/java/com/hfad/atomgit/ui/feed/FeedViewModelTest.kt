@@ -1,0 +1,243 @@
+package com.hfad.atomgit.ui.feed
+
+import androidx.lifecycle.SavedStateHandle
+import com.hfad.atomgit.MainDispatcherRule
+import com.hfad.atomgit.data.model.FeedEvent
+import com.hfad.atomgit.data.model.RepoFeedPage
+import com.hfad.atomgit.data.model.UserFeedPage
+import com.hfad.atomgit.data.remote.error.ApiError
+import com.hfad.atomgit.data.remote.error.ApiResult
+import com.hfad.atomgit.data.repository.FeedRepository
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+
+class FeedViewModelTest {
+    @get:Rule val mainDispatcher = MainDispatcherRule()
+    private val repository = FakeFeedRepository()
+    private val savedState = SavedStateHandle()
+    private fun start() = FeedViewModel(repository, savedState).also { it.start() }
+
+    @Test
+    fun startOnceSortsAndDeduplicatesThenUsesCursor() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1), feedEvent(2), feedEvent(1)), "next"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2), feedEvent(3)), null))
+        val vm = start()
+        vm.start()
+        assertEquals(listOf(feedEvent(2), feedEvent(1)), vm.state.value.feed.items)
+        vm.loadMore()
+        vm.loadMore()
+        assertEquals(listOf(null, "next"), repository.cursors)
+        assertEquals(listOf(feedEvent(3), feedEvent(2), feedEvent(1)), vm.state.value.feed.items)
+        assertTrue(vm.state.value.feed.endReached)
+    }
+
+    @Test
+    fun failedAppendKeepsItemsAndRetriesSameCursor() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "cursor"))
+        repository.mine += ApiResult.Failure(ApiError.Network)
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), null))
+        val vm = start()
+        vm.loadMore()
+        vm.loadMore()
+        assertEquals(listOf(feedEvent(1)), vm.state.value.feed.items)
+        assertEquals(ApiError.Network, vm.state.value.feed.error)
+        vm.retry()
+        assertEquals(listOf(null, "cursor", "cursor"), repository.cursors)
+        assertEquals(2, vm.state.value.feed.items.size)
+    }
+
+    @Test
+    fun failedRefreshRetainsDataAndRetriesFirstPageEvenAtEnd() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), null))
+        repository.mine += ApiResult.Failure(ApiError.Network)
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), "fresh"))
+        val vm = start()
+        val syncTime = vm.state.value.feed.syncedAt
+        vm.refresh()
+        assertEquals(listOf(feedEvent(1)), vm.state.value.feed.items)
+        assertEquals(syncTime, vm.state.value.feed.syncedAt)
+        vm.retry()
+        assertEquals(listOf(null, null, null), repository.cursors)
+        assertEquals(listOf(feedEvent(2)), vm.state.value.feed.items)
+        assertFalse(vm.state.value.feed.endReached)
+    }
+
+    @Test
+    fun projectUsesPageNumbersAndCachedSourcesKeepIndependentState() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "mine-next"))
+        repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(2)), true))
+        repository.projects += ApiResult.Failure(ApiError.Forbidden)
+        repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(3)), false))
+        val vm = start()
+        vm.selectProject(FeedProject("alice", "demo"))
+        vm.loadMore()
+        assertEquals(ApiError.Forbidden, vm.state.value.feed.error)
+        vm.selectProject(null)
+        assertEquals(listOf(feedEvent(1)), vm.state.value.feed.items)
+        assertNull(vm.state.value.feed.error)
+        assertEquals("mine-next", vm.state.value.feed.next)
+        vm.selectProject(FeedProject("alice", "demo"))
+        vm.retry()
+        assertEquals(listOf(1, 2, 2), repository.pageNumbers)
+        assertEquals(1, repository.cursors.size)
+        assertTrue(vm.state.value.feed.endReached)
+        assertEquals(2, vm.state.value.feed.items.size)
+    }
+
+    @Test
+    fun restoredSourceLoadsProjectAndMineSelectionClearsSavedSource() = runTest {
+        savedState["feed.owner"] = "alice"
+        savedState["feed.repo"] = "demo"
+        val vm = start()
+        assertEquals(FeedProject("alice", "demo"), vm.state.value.project)
+        assertEquals(listOf(1), repository.pageNumbers)
+        assertTrue(repository.cursors.isEmpty())
+        vm.selectProject(null)
+        assertNull(savedState.get<String>("feed.owner"))
+        assertNull(FeedViewModel(repository, savedState).state.value.project)
+    }
+
+    @Test
+    fun lateResponseFromCancelledSourceCannotOverwriteSelection() = runTest {
+        var pending: Continuation<ApiResult<UserFeedPage>>? = null
+        repository.mineLoader = { suspendCoroutine { pending = it } }
+        val vm = start()
+        vm.selectProject(FeedProject("alice", "demo"))
+        pending!!.resume(ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "old")))
+        assertEquals(FeedProject("alice", "demo"), vm.state.value.project)
+        assertTrue(vm.state.value.feed.items.isEmpty())
+        assertFalse(vm.state.value.feed.isLoading)
+    }
+
+    @Test
+    fun returningToInterruptedInitialLoadRetriesIt() = runTest {
+        repository.mineLoader = { suspendCoroutine { } }
+        val vm = start()
+        vm.selectProject(FeedProject("alice", "demo"))
+        repository.mineLoader = null
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), null))
+        vm.selectProject(null)
+        assertEquals(listOf(feedEvent(1)), vm.state.value.feed.items)
+        assertFalse(vm.state.value.feed.isLoading)
+    }
+
+    @Test
+    fun repeatedCursorStopsFurtherRequests() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "same"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "same"))
+        val vm = start()
+        vm.loadMore()
+        vm.loadMore()
+        assertEquals(2, repository.cursors.size)
+        assertTrue(vm.state.value.feed.endReached)
+    }
+
+    @Test
+    fun emptyPageWithNewCursorStillAllowsContinuing() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(emptyList(), "next"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), null))
+        val vm = start()
+        assertFalse(vm.state.value.feed.endReached)
+        vm.loadMore()
+        assertEquals(listOf(null, "next"), repository.cursors)
+        assertEquals(listOf(feedEvent(1)), vm.state.value.feed.items)
+    }
+
+    @Test
+    fun unselectedProjectTabDoesNotFetchMineAndRestoresAfterRecreation() = runTest {
+        val vm = start()
+        vm.selectSource(FeedSource.Project)
+        vm.refresh()
+        vm.retry()
+        vm.loadMore()
+        assertEquals(FeedSource.Project, vm.state.value.source)
+        assertTrue(vm.state.value.needsProject)
+        assertFalse(vm.state.value.feed.isLoading)
+        assertEquals(1, repository.cursors.size)
+        assertTrue(repository.pageNumbers.isEmpty())
+
+        val restored = start()
+        assertTrue(restored.state.value.needsProject)
+        assertEquals(1, repository.cursors.size)
+        restored.selectSource(FeedSource.Mine)
+        assertEquals(FeedSource.Mine, restored.state.value.source)
+        assertFalse(restored.state.value.needsProject)
+        assertEquals(2, repository.cursors.size)
+    }
+
+    @Test
+    fun projectTabRestoresChosenRepositoryAndItsCachedPagination() = runTest {
+        repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(2)), true))
+        repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(3)), false))
+        val vm = start()
+        vm.selectProject(FeedProject("alice", "demo"))
+        vm.selectSource(FeedSource.Mine)
+        vm.selectSource(FeedSource.Project)
+        assertEquals(FeedProject("alice", "demo"), vm.state.value.project)
+        assertEquals(listOf(feedEvent(2)), vm.state.value.feed.items)
+        assertEquals(listOf(1), repository.pageNumbers)
+        vm.loadMore()
+        assertEquals(listOf(1, 2), repository.pageNumbers)
+        assertTrue(vm.state.value.feed.endReached)
+    }
+
+    @Test
+    fun previousProjectSurvivesRecreationWhileMineIsSelected() = runTest {
+        savedState["feed.owner"] = "alice"
+        savedState["feed.repo"] = "demo"
+        val vm = start()
+        vm.selectSource(FeedSource.Mine)
+        val restored = start()
+        assertEquals(FeedSource.Mine, restored.state.value.source)
+        restored.selectSource(FeedSource.Project)
+        assertEquals(FeedProject("alice", "demo"), restored.state.value.project)
+        assertFalse(restored.state.value.needsProject)
+    }
+
+    private class FakeFeedRepository : FeedRepository {
+        val mine = ArrayDeque<ApiResult<UserFeedPage>>()
+        val projects = ArrayDeque<ApiResult<RepoFeedPage>>()
+        val cursors = mutableListOf<String?>()
+        val pageNumbers = mutableListOf<Int>()
+        var mineLoader: (suspend () -> ApiResult<UserFeedPage>)? = null
+
+        override suspend fun listMyEvents(next: String?): ApiResult<UserFeedPage> {
+            cursors += next
+            return mineLoader?.invoke() ?: if (mine.isEmpty()) {
+                ApiResult.Success(UserFeedPage(emptyList(), null))
+            } else mine.removeFirst()
+        }
+
+        override suspend fun listRepoEvents(owner: String, repo: String, page: Int, perPage: Int): ApiResult<RepoFeedPage> {
+            assertEquals("alice", owner)
+            assertEquals("demo", repo)
+            assertEquals(20, perPage)
+            pageNumbers += page
+            return if (projects.isEmpty()) ApiResult.Success(RepoFeedPage(emptyList(), false)) else projects.removeFirst()
+        }
+    }
+}
+
+internal fun feedEvent(id: Int = 1) = FeedEvent(
+    accountId = "acct",
+    action = 1,
+    actionName = "commented",
+    createdAt = "2026-11-26T12:00:${id.toString().padStart(2, '0')}.000Z",
+    projectId = 1,
+    projectName = "alice/demo",
+    title = "活动 $id",
+    authorUsername = "alice",
+    noteId = id.toLong(),
+    noteableType = null,
+    noteableIid = null,
+    actionUrl = null,
+    projectUrl = "https://atomgit.com/alice/demo",
+)
