@@ -16,8 +16,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
@@ -104,6 +108,7 @@ fun FeedScreen(
                 listState = sourceListState,
                 onSelectSource = viewModel::selectSource,
                 onChooseProject = { choosingProject = true },
+                onClearProject = viewModel::clearProject,
                 onRefresh = viewModel::refresh,
                 onRetry = viewModel::retry,
                 onLoadMore = viewModel::loadMore,
@@ -133,6 +138,7 @@ fun FeedContent(
     listState: LazyListState,
     onSelectSource: (FeedSource) -> Unit,
     onChooseProject: () -> Unit,
+    onClearProject: () -> Unit,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -170,11 +176,19 @@ fun FeedContent(
                 }
             }
             if (state.project != null) {
-                TextButton(
-                    onClick = onChooseProject,
-                    modifier = Modifier.widthIn(max = 160.dp).testTag("feed-choose-project"),
+                Row(
+                    modifier = Modifier.widthIn(max = 160.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(state.project.key, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(
+                        onClick = onChooseProject,
+                        modifier = Modifier.weight(1f).testTag("feed-choose-project"),
+                    ) {
+                        Text(state.project.key, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = onClearProject, modifier = Modifier.testTag("feed-clear-project")) {
+                        Icon(Icons.Outlined.Close, contentDescription = "清除项目筛选")
+                    }
                 }
             }
         }

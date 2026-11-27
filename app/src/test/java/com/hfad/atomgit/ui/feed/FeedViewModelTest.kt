@@ -202,12 +202,59 @@ class FeedViewModelTest {
         assertFalse(restored.state.value.needsProject)
     }
 
+    @Test
+    fun clearingProjectRemovesSavedSelectionAndPreservesMine() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "mine-next"))
+        repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(2)), true))
+        val vm = start()
+        vm.selectProject(FeedProject("alice", "demo"))
+        vm.clearProject()
+        vm.clearProject()
+
+        assertEquals(FeedSource.Project, vm.state.value.source)
+        assertTrue(vm.state.value.needsProject)
+        assertTrue(vm.state.value.feed.items.isEmpty())
+        assertNull(savedState.get<String>("feed.owner"))
+        assertNull(savedState.get<String>("feed.repo"))
+        assertNull(savedState.get<String>("feed.lastOwner"))
+        assertNull(savedState.get<String>("feed.lastRepo"))
+        vm.refresh()
+        vm.retry()
+        vm.loadMore()
+        assertEquals(listOf(1), repository.pageNumbers)
+
+        vm.selectSource(FeedSource.Mine)
+        assertEquals(listOf(feedEvent(1)), vm.state.value.feed.items)
+        assertEquals("mine-next", vm.state.value.feed.next)
+        vm.selectSource(FeedSource.Project)
+        assertTrue(vm.state.value.needsProject)
+        assertTrue(start().state.value.needsProject)
+        assertEquals(listOf(1), repository.pageNumbers)
+    }
+
+    @Test
+    fun clearingProjectCancelsPendingLoadAndDiscardsLateResponse() = runTest {
+        var pending: Continuation<ApiResult<RepoFeedPage>>? = null
+        repository.projectLoader = { suspendCoroutine { pending = it } }
+        val vm = start()
+        vm.selectProject(FeedProject("alice", "demo"))
+        assertTrue(vm.state.value.feed.isLoading)
+        vm.clearProject()
+        pending!!.resume(ApiResult.Success(RepoFeedPage(listOf(feedEvent(2)), true)))
+
+        assertTrue(vm.state.value.needsProject)
+        assertFalse(vm.state.value.feed.isLoading)
+        assertTrue(vm.state.value.feed.items.isEmpty())
+        assertNull(vm.state.value.feed.error)
+    }
+
     private class FakeFeedRepository : FeedRepository {
         val mine = ArrayDeque<ApiResult<UserFeedPage>>()
         val projects = ArrayDeque<ApiResult<RepoFeedPage>>()
         val cursors = mutableListOf<String?>()
         val pageNumbers = mutableListOf<Int>()
         var mineLoader: (suspend () -> ApiResult<UserFeedPage>)? = null
+        var projectLoader: (suspend () -> ApiResult<RepoFeedPage>)? = null
 
         override suspend fun listMyEvents(next: String?): ApiResult<UserFeedPage> {
             cursors += next
@@ -221,7 +268,9 @@ class FeedViewModelTest {
             assertEquals("demo", repo)
             assertEquals(20, perPage)
             pageNumbers += page
-            return if (projects.isEmpty()) ApiResult.Success(RepoFeedPage(emptyList(), false)) else projects.removeFirst()
+            return projectLoader?.invoke() ?: if (projects.isEmpty()) {
+                ApiResult.Success(RepoFeedPage(emptyList(), false))
+            } else projects.removeFirst()
         }
     }
 }

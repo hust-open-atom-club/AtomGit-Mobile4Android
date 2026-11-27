@@ -78,6 +78,13 @@ class FeedViewModel @Inject constructor(
         switchSource(if (source == FeedSource.Project) lastProject else null, source)
     }
 
+    fun clearProject() {
+        lastProject = null
+        savedStateHandle.remove<String>("feed.lastOwner")
+        savedStateHandle.remove<String>("feed.lastRepo")
+        switchSource(null, FeedSource.Project)
+    }
+
     private fun switchSource(project: FeedProject?, source: FeedSource) {
         val current = _state.value
         if (project == current.project && source == current.source) return
