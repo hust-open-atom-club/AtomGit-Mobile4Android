@@ -14,12 +14,14 @@ data class UserEventsResponseDto(
 )
 
 /**
- * 仓库动态：`events` 是数组；[hasNextPage] 为整数，非 0 表示还有下一页。
+ * 仓库动态：`events` 是数组；[hasNextPage] 兼容布尔值和整数，统一为非 0 表示还有下一页
  */
 @Serializable
 data class RepoEventsResponseDto(
     val events: List<EventDto> = emptyList(),
-    @SerialName("has_next_page") val hasNextPage: Int = 0,
+    @SerialName("has_next_page")
+    @Serializable(with = JsonIntOrBooleanSerializer::class)
+    val hasNextPage: Int = 0,
 )
 
 @Serializable

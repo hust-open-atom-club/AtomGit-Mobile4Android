@@ -137,6 +137,52 @@ class FeedRepositoryTest {
     }
 
     @Test
+    fun listRepoEvents_acceptsBooleanPaginationAndPreservesEventContent() = runTest {
+        fixture.server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "events": [{
+                    "action": 6,
+                    "action_name": "commented on",
+                    "author": {"id": 123, "username": "alice", "name": "Alice"},
+                    "created_at": "2026-11-24T14:05:09.973Z",
+                    "project_id": 7,
+                    "project_name": "alice/demo",
+                    "note": {"id": 9, "body": "评论正文", "noteable_type": "Issue", "noteable_iid": 5},
+                    "_links": {
+                      "project": "https://atomgit.com/alice/demo",
+                      "action_type": "https://atomgit.com/alice/demo/issues/5#note_9"
+                    }
+                  }],
+                  "has_next_page": false
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val page = repository.listRepoEvents("alice", "demo", page = 1, perPage = 20).valueOrFail()
+
+        assertFalse(page.hasNextPage)
+        val event = page.items.single()
+        assertEquals("Alice", event.authorName)
+        assertEquals("评论正文", event.noteBody)
+        assertEquals(5, event.noteableIid)
+        assertEquals("https://atomgit.com/alice/demo/issues/5#note_9", event.actionUrl)
+    }
+
+    @Test
+    fun listRepoEvents_booleanTrueAllowsLoadingNextPage() = runTest {
+        fixture.server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"events":[],"has_next_page":true}"""),
+        )
+
+        val page = repository.listRepoEvents("alice", "demo", page = 1, perPage = 20).valueOrFail()
+
+        assertTrue(page.hasNextPage)
+    }
+
+    @Test
     fun listRepoEvents_mapsHasNextPage() = runTest {
         fixture.server.enqueue(
             MockResponse()
