@@ -51,9 +51,10 @@ import com.hfad.atomgit.data.model.FeedEvent
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.Avatar
-import com.hfad.atomgit.ui.components.CenteredLoading
 import com.hfad.atomgit.ui.components.CenteredMessage
+import com.hfad.atomgit.ui.components.InboxScreenTitleBar
 import com.hfad.atomgit.ui.components.LoadMoreFooter
+import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.issue.formatIssueDisplayTime
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
 import kotlinx.coroutines.launch
@@ -149,6 +150,7 @@ fun FeedContent(
             .background(colors.surface)
             .testTag("screen-feed"),
     ) {
+        InboxScreenTitleBar(title = "动态")
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PrimaryTabRow(
                 selectedTabIndex = state.source.ordinal,
@@ -229,7 +231,10 @@ fun FeedContent(
                 }
                 when {
                     feed.isLoading && !feed.loaded -> item {
-                        CenteredLoading(Modifier.fillParentMaxSize())
+                        SkeletonList(
+                            modifier = Modifier.fillParentMaxSize().testTag("feed-skeleton"),
+                            loadingLabel = "正在加载动态",
+                        ) { FeedSkeletonRow() }
                     }
                     feed.items.isEmpty() && feed.error != null -> item {
                         CenteredMessage(feed.error.message(), Modifier.fillParentMaxSize(), onRetry)
@@ -247,12 +252,15 @@ fun FeedContent(
                 }
                 if (feed.loaded && !feed.endReached && feed.error == null && !feed.isLoading) {
                     item(key = "load-more") {
-                        LoadMoreFooter(feed.items.size, listState, feed.isLoadingMore, onLoadMore)
-                        TextButton(
-                            onClick = onLoadMore,
-                            enabled = !feed.isLoadingMore,
-                            modifier = Modifier.fillMaxWidth().testTag("feed-load-more"),
-                        ) { Text(if (feed.isLoadingMore) "加载中…" else "加载更多") }
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            LoadMoreFooter(feed.items.size, listState, feed.isLoadingMore, onLoadMore)
+                            if (!feed.isLoadingMore) {
+                                TextButton(
+                                    onClick = onLoadMore,
+                                    modifier = Modifier.fillMaxWidth().testTag("feed-load-more"),
+                                ) { Text("加载更多") }
+                            }
+                        }
                     }
                 }
             }
