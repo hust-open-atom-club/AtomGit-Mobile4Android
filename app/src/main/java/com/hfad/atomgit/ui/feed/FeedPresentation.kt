@@ -61,7 +61,15 @@ internal val FeedEvent.actorLabel: String
     get() = authorName?.takeIf { it.isNotBlank() } ?: authorUsername?.takeIf { it.isNotBlank() } ?: "用户"
 
 internal val FeedEvent.actionLabel: String
-    get() = actionName?.takeIf { it.isNotBlank() } ?: "项目活动"
+    get() = when (val name = actionName?.takeIf { it.isNotBlank() }) {
+        "opened", "created" -> "创建了"
+        "closed" -> "关闭了"
+        "commented", "commented on" -> "发表了评论"
+        "push", "pushed to" -> "推送了代码"
+        "pushed new" -> "推送了新分支或标签"
+        null -> "项目活动"
+        else -> name
+    }
 
 internal val FeedEvent.contentLabel: String?
     get() = listOf(title, noteBody, commitTitle).firstOrNull { !it.isNullOrBlank() }
