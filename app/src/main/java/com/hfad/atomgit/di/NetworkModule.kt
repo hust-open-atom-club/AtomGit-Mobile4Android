@@ -59,7 +59,7 @@ object NetworkModule {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
-        // 评论、批准、标已读不能由 OkHttp 自动重发；读重试留给 Repository。
+        // 统一读取入口负责单次重试，写请求由调用方确认结果
         .retryOnConnectionFailure(false)
         .addNetworkInterceptor(authInterceptor)
         .addInterceptor(loggingInterceptor)
