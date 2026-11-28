@@ -40,6 +40,81 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun simultaneousActivitiesKeepDifferentAuthorsAndTargetsAcrossOverlappingPages() = runTest {
+        val issue = feedEvent().copy(
+            actionName = "opened", noteId = null, noteableType = "Issue", noteableIid = 1,
+            actionUrl = "https://atomgit.com/alice/demo/issues/1",
+        )
+        val otherAuthor = issue.copy(authorUsername = "bob")
+        val otherIssue = issue.copy(noteableIid = 2, actionUrl = "https://atomgit.com/alice/demo/issues/2")
+        val pull = issue.copy(noteableType = "MergeRequest", actionUrl = "https://atomgit.com/alice/demo/pulls/1")
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(issue, otherAuthor), "next"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(issue, otherIssue, pull, otherAuthor), null))
+
+        val vm = start()
+        vm.loadMore()
+
+        val items = vm.state.value.feed.items
+        assertEquals(listOf(issue, otherAuthor, otherIssue, pull), items)
+        assertEquals(items.size, items.map { it.dedupeKey }.distinct().size)
+    }
+
+    @Test
+    fun projectPushesAtSameTimeKeepDifferentBranchesAndCommits() = runTest {
+        val push = feedEvent().copy(
+            action = 5, actionName = "pushed to", noteId = null, title = null,
+            ref = "main", commitTitle = "首次提交",
+        )
+        val otherBranch = push.copy(ref = "feature")
+        val otherCommit = push.copy(commitTitle = "修复问题")
+        repository.projects += ApiResult.Success(RepoFeedPage(listOf(push, otherBranch), true))
+        repository.projects += ApiResult.Success(RepoFeedPage(listOf(otherBranch, otherCommit, push), false))
+
+        val vm = start()
+        vm.selectProject(FeedProject("alice", "demo"))
+        vm.loadMore()
+
+        assertEquals(listOf(push, otherBranch, otherCommit), vm.state.value.feed.items)
+        assertEquals(listOf(1, 2), repository.pageNumbers)
+    }
+
+    @Test
+    fun activitiesWithoutIdsUseProjectActionAndContentToAvoidFalseDuplicates() = runTest {
+        val event = feedEvent().copy(
+            projectId = null, action = null, actionName = "created", noteId = null,
+            projectUrl = null, title = "活动", noteBody = "正文",
+        )
+        val differentEvents = listOf(
+            event,
+            event.copy(projectName = "alice/other"),
+            event.copy(actionName = "closed"),
+            event.copy(title = "另一个活动"),
+            event.copy(noteBody = "另一段正文"),
+            event.copy(title = "活动|正文", noteBody = "补充"),
+            event.copy(title = "活动", noteBody = "正文|补充"),
+        )
+        repository.mine += ApiResult.Success(UserFeedPage(differentEvents + differentEvents, null))
+
+        assertEquals(differentEvents, start().state.value.feed.items)
+    }
+
+    @Test
+    fun repeatedCommentWithSameIdIsDeduplicatedAfterContentAndProfileChanges() = runTest {
+        val comment = feedEvent().copy(noteBody = "原评论")
+        val updated = comment.copy(
+            title = "修改后的标题", noteBody = "编辑后的评论",
+            authorName = "新昵称", authorAvatarUrl = "https://example.com/new-avatar.png",
+        )
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(comment), "next"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(updated), null))
+
+        val vm = start()
+        vm.loadMore()
+
+        assertEquals(listOf(comment), vm.state.value.feed.items)
+    }
+
+    @Test
     fun failedAppendKeepsItemsAndRetriesSameCursor() = runTest {
         repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "cursor"))
         repository.mine += ApiResult.Failure(ApiError.Network)

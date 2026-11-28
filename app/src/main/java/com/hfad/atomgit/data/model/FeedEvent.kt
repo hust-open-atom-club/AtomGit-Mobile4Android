@@ -23,20 +23,24 @@ data class FeedEvent(
     val commitTitle: String? = null,
     val ref: String? = null,
 ) {
-    /** 账号 + 项目 + 时间 + 动作；评论再加 note id。 */
+    /** 同一时刻按作者、目标和内容区分活动。 */
     val dedupeKey: String
-        get() = buildString {
-            append(accountId)
-            append('|')
-            append(projectId ?: "")
-            append('|')
-            append(createdAt.orEmpty())
-            append('|')
-            append(action ?: "")
-            if (noteId != null) {
-                append('|')
-                append(noteId)
-            }
+        get() = listOf(
+            accountId,
+            projectId?.toString() ?: projectUrl?.takeIf { it.isNotBlank() } ?: projectName,
+            createdAt,
+            action?.toString() ?: actionName,
+            authorUsername,
+            noteId?.toString(),
+            noteableType,
+            noteableIid?.toString(),
+            actionUrl,
+            ref,
+            if (noteId == null) title else null,
+            if (noteId == null) noteBody else null,
+            if (noteId == null) commitTitle else null,
+        ).joinToString(separator = "") { value ->
+            if (value == null) "-1:" else "${value.length}:$value"
         }
 }
 
