@@ -149,6 +149,8 @@ class FeedRepositoryTest {
                     "created_at": "2026-11-24T14:05:09.973Z",
                     "project_id": 7,
                     "project_name": "alice/demo",
+                    "target_title": "事项标题",
+                    "title": "备用标题",
                     "note": {"id": 9, "body": "评论正文", "noteable_type": "Issue", "noteable_iid": 5},
                     "_links": {
                       "project": "https://atomgit.com/alice/demo",
@@ -167,6 +169,7 @@ class FeedRepositoryTest {
         val event = page.items.single()
         assertEquals("Alice", event.authorName)
         assertEquals("评论正文", event.noteBody)
+        assertEquals("事项标题", event.title)
         assertEquals(5, event.noteableIid)
         assertEquals("https://atomgit.com/alice/demo/issues/5#note_9", event.actionUrl)
     }
@@ -180,6 +183,23 @@ class FeedRepositoryTest {
         val page = repository.listRepoEvents("alice", "demo", page = 1, perPage = 20).valueOrFail()
 
         assertTrue(page.hasNextPage)
+    }
+
+    @Test
+    fun listMyEvents_readsTargetTitleForIssueActivities() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"events":{"2026-11-24":[{"action_name":"opened","target_title":"Issue 标题","target_type":"Issue","target_iid":5,"title":"备用标题"}]},"next":null}""",
+        ))
+        val event = repository.listMyEvents().valueOrFail().items.single()
+        assertEquals("Issue 标题", event.title)
+    }
+
+    @Test
+    fun listMyEvents_blankTargetTitlePreservesLegacyTitle() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"events":{"2026-11-24":[{"target_title":" ","title":"原有标题"}]},"next":null}""",
+        ))
+        assertEquals("原有标题", repository.listMyEvents().valueOrFail().items.single().title)
     }
 
     @Test
@@ -215,6 +235,7 @@ class FeedRepositoryTest {
         assertEquals(1, page.items.size)
         assertTrue(page.hasNextPage)
         assertEquals("push", page.items.single().actionName)
+        assertEquals("pushed to main", page.items.single().title)
 
         fixture.server.enqueue(
             MockResponse()

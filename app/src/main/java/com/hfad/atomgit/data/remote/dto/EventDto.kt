@@ -3,10 +3,7 @@ package com.hfad.atomgit.data.remote.dto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * 本人动态：`events` 按日期分组的对象，不是扁平数组；翻页只用 [next] 游标。
- * 没有稳定事件 id；去重可用账号、[projectId]、[createdAt]、[action]，评论再加 [note].id。
- */
+/** 本人动态，按日期分组并使用游标分页 */
 @Serializable
 data class UserEventsResponseDto(
     val events: Map<String, List<EventDto>> = emptyMap(),
@@ -39,6 +36,7 @@ data class EventDto(
     val note: EventNoteDto? = null,
     @SerialName("push_data") val pushData: EventPushDataDto? = null,
     @SerialName("_links") val links: EventLinksDto? = null,
+    @SerialName("target_title") val targetTitle: String? = null,
 )
 
 @Serializable

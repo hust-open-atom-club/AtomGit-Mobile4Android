@@ -304,6 +304,9 @@ private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick:
             event.contentLabel?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
+            event.noteBody?.takeIf { it.isNotBlank() && it != event.contentLabel }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
             event.ref?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
