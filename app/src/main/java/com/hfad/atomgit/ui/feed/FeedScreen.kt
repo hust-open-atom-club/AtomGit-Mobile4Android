@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +65,10 @@ import com.hfad.atomgit.ui.components.LoadMoreFooter
 import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.issue.formatIssueDisplayTime
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
+import com.hfad.atomgit.ui.theme.AccentBlue
+import com.hfad.atomgit.ui.theme.AccentBlueBright
+import com.hfad.atomgit.ui.theme.AccentBlueContainer
+import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -294,9 +302,9 @@ private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick:
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Avatar(event.actorLabel, event.authorAvatarUrl)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(event.actorLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(event.actionLabel, style = MaterialTheme.typography.bodyMedium)
+            FeedActionLabel(event.actionLabel)
             val source = event.projectName?.takeIf { it.isNotBlank() } ?: project?.key
             source?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
@@ -318,6 +326,37 @@ private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick:
             }
         }
     }
+}
+
+@Composable
+private fun FeedActionLabel(action: String) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val (background, foreground) = when (action.trim().lowercase(Locale.ROOT)) {
+        "opened", "reopened", "created" ->
+            if (isDark) Color(0xFF0D2818) to Color(0xFF3FB950)
+            else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
+        "closed" ->
+            if (isDark) Color(0xFF3D1215) to Color(0xFFFF7B72)
+            else Color(0xFFFFEBE9) to Color(0xFFCF222E)
+        "merged" ->
+            if (isDark) Color(0xFF2A1A4A) to Color(0xFFD2A8FF)
+            else Color(0xFFF0E7FF) to Color(0xFF8250DF)
+        else ->
+            if (isDark) AccentBlueContainerDark to AccentBlueBright
+            else AccentBlueContainer to AccentBlue
+    }
+    Text(
+        text = action,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Medium,
+        color = foreground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(background)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 private fun ApiError.message(): String = when (this) {
