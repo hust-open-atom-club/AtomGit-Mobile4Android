@@ -1,5 +1,7 @@
 package com.hfad.atomgit.data.repository
 
+import com.hfad.atomgit.data.model.FeedPullRef
+import com.hfad.atomgit.data.model.FeedPullSummary
 import com.hfad.atomgit.data.remote.RemoteTestFixture
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
@@ -35,6 +37,50 @@ class FeedRepositoryTest {
     @After
     fun tearDown() {
         fixture.close()
+    }
+
+    @Test
+    fun pullSummaryUsesMergeTimeAndBranchRefsFromThePullEndpoint() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"number":1,"state":"closed","merged_at":"2026-11-27T10:00:00Z","head":{"ref":"feature/feed"},"base":{"ref":"main"}}""",
+        ))
+
+        val summary = repository.getPullSummary(FeedPullRef("alice", "demo", 1))
+
+        assertEquals(FeedPullSummary("merged", "feature/feed", "main"), summary)
+        assertEquals("/api/v5/repos/alice/demo/pulls/1", fixture.server.takeRequest().path)
+    }
+
+    @Test
+    fun approvedButOpenPullIsNotShownAsMerged() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"number":1,"state":"open","merged_at":null,"assignees":[{"accept":true}],"head":{"ref":"feature/feed"},"base":{"ref":"main"}}""",
+        ))
+        assertEquals(
+            FeedPullSummary("open", "feature/feed", "main"),
+            repository.getPullSummary(FeedPullRef("alice", "demo", 1)),
+        )
+    }
+
+    @Test
+    fun missingPullFieldsDoNotCreateInventedStatusOrBranches() = runTest {
+        fixture.server.enqueue(MockResponse().setBody("""{"number":1,"head":{"ref":" "}}"""))
+        assertNull(repository.getPullSummary(FeedPullRef("alice", "demo", 1)))
+    }
+
+    @Test
+    fun unavailablePullSummaryDoesNotPreventLoadingActivity() = runTest {
+        fixture.server.enqueue(MockResponse().setResponseCode(403).setBody("{}"))
+        assertNull(repository.getPullSummary(FeedPullRef("alice", "demo", 1)))
+        fixture.server.enqueue(MockResponse().setBody("""{"events":{},"next":null}"""))
+        assertTrue(repository.listMyEvents().valueOrFail().items.isEmpty())
+    }
+
+    @Test
+    fun pullSummaryWithoutAccountDoesNotSendARequest() = runTest {
+        accountSource.clear()
+        assertNull(repository.getPullSummary(FeedPullRef("alice", "demo", 1)))
+        assertEquals(0, fixture.server.requestCount)
     }
 
     @Test

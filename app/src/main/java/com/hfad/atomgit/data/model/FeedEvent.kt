@@ -54,3 +54,11 @@ data class RepoFeedPage(
     val items: List<FeedEvent>,
     val hasNextPage: Boolean,
 )
+
+data class FeedPullRef(val owner: String, val repo: String, val number: Int)
+
+data class FeedPullSummary(
+    val state: String?,
+    val sourceBranch: String?,
+    val targetBranch: String?,
+)

@@ -3,6 +3,8 @@ package com.hfad.atomgit.ui.feed
 import androidx.lifecycle.SavedStateHandle
 import com.hfad.atomgit.MainDispatcherRule
 import com.hfad.atomgit.data.model.FeedEvent
+import com.hfad.atomgit.data.model.FeedPullRef
+import com.hfad.atomgit.data.model.FeedPullSummary
 import com.hfad.atomgit.data.model.RepoFeedPage
 import com.hfad.atomgit.data.model.UserFeedPage
 import com.hfad.atomgit.data.remote.error.ApiError
@@ -24,6 +26,71 @@ class FeedViewModelTest {
     private val repository = FakeFeedRepository()
     private val savedState = SavedStateHandle()
     private fun start() = FeedViewModel(repository, savedState).also { it.start() }
+
+    @Test
+    fun visiblePullMetadataIsLoadedOnceWithoutChangingFeedPagination() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "next"))
+        val summary = FeedPullSummary("merged", "feature/feed", "main")
+        repository.pullLoader = { summary }
+        val vm = start()
+        val before = vm.state.value.feed
+        val pull = FeedPullRef("alice", "demo", 1)
+
+        vm.loadPullSummary(pull)
+        vm.loadPullSummary(pull)
+
+        assertEquals(listOf(pull), repository.pullRequests)
+        assertEquals(summary, vm.pullSummaries.value[pull])
+        assertEquals(before, vm.state.value.feed)
+    }
+
+    @Test
+    fun missingPullMetadataIsCachedUntilRefreshWithoutFailingTheFeed() = runTest {
+        val vm = start()
+        val pull = FeedPullRef("alice", "demo", 1)
+        vm.loadPullSummary(pull)
+        vm.loadPullSummary(pull)
+        assertEquals(1, repository.pullRequests.size)
+        assertNull(vm.state.value.feed.error)
+        assertTrue(vm.pullSummaries.value.containsKey(pull))
+
+        val summary = FeedPullSummary("open", "feature/feed", "main")
+        repository.pullLoader = { summary }
+        vm.refresh()
+        vm.loadPullSummary(pull)
+        assertEquals(2, repository.pullRequests.size)
+        assertEquals(summary, vm.pullSummaries.value[pull])
+    }
+
+    @Test
+    fun refreshDiscardsLatePullMetadataFromCancelledRequests() = runTest {
+        var pending: Continuation<FeedPullSummary?>? = null
+        repository.pullLoader = { suspendCoroutine { pending = it } }
+        val vm = start()
+        val pull = FeedPullRef("alice", "demo", 1)
+        vm.loadPullSummary(pull)
+        vm.refresh()
+        val fresh = FeedPullSummary("merged", "fresh", "main")
+        repository.pullLoader = { fresh }
+        vm.loadPullSummary(pull)
+        pending!!.resume(FeedPullSummary("open", "old", "main"))
+
+        assertEquals(fresh, vm.pullSummaries.value[pull])
+    }
+
+    @Test
+    fun pullMetadataRequestsAreLimitedToTwoAtATime() = runTest {
+        val pending = mutableMapOf<FeedPullRef, Continuation<FeedPullSummary?>>()
+        repository.pullLoader = { pull -> suspendCoroutine { pending[pull] = it } }
+        val vm = start()
+        val pulls = (1..3).map { FeedPullRef("alice", "demo", it) }
+        pulls.forEach(vm::loadPullSummary)
+        assertEquals(pulls.take(2), repository.pullRequests)
+        pending.getValue(pulls[0]).resume(null)
+        assertEquals(pulls, repository.pullRequests)
+        pending.getValue(pulls[1]).resume(null)
+        pending.getValue(pulls[2]).resume(null)
+    }
 
     @Test
     fun startOnceSortsAndDeduplicatesThenUsesCursor() = runTest {
@@ -470,6 +537,13 @@ class FeedViewModelTest {
         val pageNumbers = mutableListOf<Int>()
         var mineLoader: (suspend () -> ApiResult<UserFeedPage>)? = null
         var projectLoader: (suspend () -> ApiResult<RepoFeedPage>)? = null
+        val pullRequests = mutableListOf<FeedPullRef>()
+        var pullLoader: suspend (FeedPullRef) -> FeedPullSummary? = { null }
+
+        override suspend fun getPullSummary(pull: FeedPullRef): FeedPullSummary? {
+            pullRequests += pull
+            return pullLoader(pull)
+        }
 
         override suspend fun listMyEvents(next: String?): ApiResult<UserFeedPage> {
             cursors += next

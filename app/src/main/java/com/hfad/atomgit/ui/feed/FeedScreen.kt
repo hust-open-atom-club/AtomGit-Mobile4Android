@@ -1,6 +1,7 @@
 package com.hfad.atomgit.ui.feed
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,11 +54,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.FeedEvent
+import com.hfad.atomgit.data.model.FeedPullRef
+import com.hfad.atomgit.data.model.FeedPullSummary
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.Avatar
@@ -87,6 +91,7 @@ fun FeedScreen(
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pullSummaries by viewModel.pullSummaries.collectAsStateWithLifecycle()
     var choosingProject by rememberSaveable { mutableStateOf(false) }
     val scrollStates = rememberSaveableStateHolder()
     val uriHandler = LocalUriHandler.current
@@ -122,6 +127,8 @@ fun FeedScreen(
                 onRefresh = viewModel::refresh,
                 onRetry = viewModel::retry,
                 onLoadMore = viewModel::loadMore,
+                pullSummaries = pullSummaries,
+                onLoadPullSummary = viewModel::loadPullSummary,
                 onOpenEvent = { event ->
                     when (val target = event.target(state.project)) {
                         is FeedTarget.Issue -> onOpenIssue(target.project.owner, target.project.repo, target.number)
@@ -153,6 +160,8 @@ fun FeedContent(
     onLoadMore: () -> Unit,
     onOpenEvent: (FeedEvent) -> Unit,
     modifier: Modifier = Modifier,
+    pullSummaries: Map<FeedPullRef, FeedPullSummary?> = emptyMap(),
+    onLoadPullSummary: (FeedPullRef) -> Unit = {},
 ) {
     val feed = state.feed
     val colors = MaterialTheme.colorScheme
@@ -281,7 +290,16 @@ fun FeedContent(
                         )
                     }
                     else -> items(feed.items, key = { it.dedupeKey }) { event ->
-                        FeedRow(event, state.project, now) { onOpenEvent(event) }
+                        val target = when (event.actionName?.trim()?.lowercase(Locale.ROOT)) {
+                            "opened", "created", "closed", "merged", "accepted", "reopened" ->
+                                event.takeIf { it.noteId == null }?.target(state.project) as? FeedTarget.Pull
+                            else -> null
+                        }
+                        val pull = target?.let { FeedPullRef(it.project.owner, it.project.repo, it.number) }
+                        LaunchedEffect(pull, pullSummaries.containsKey(pull), feed.syncedAt) {
+                            if (pull != null) onLoadPullSummary(pull)
+                        }
+                        FeedRow(event, state.project, now, pullSummaries[pull]) { onOpenEvent(event) }
                         HorizontalDivider(Modifier.padding(start = 68.dp), color = colors.outlineVariant)
                     }
                 }
@@ -304,7 +322,13 @@ fun FeedContent(
 }
 
 @Composable
-private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick: () -> Unit) {
+private fun FeedRow(
+    event: FeedEvent,
+    project: FeedProject?,
+    now: Long,
+    pullSummary: FeedPullSummary?,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val target = event.target(project)
     Row(
@@ -322,18 +346,28 @@ private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick:
             source?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
-            event.contentLabel?.let {
-                if (event.title.isNullOrBlank() && it == event.noteBody) {
-                    FeedMarkdownPreview(it, onReadMore = onClick.takeIf { target != null })
-                } else {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+            val content = event.contentLabel
+            val commentAsContent = event.title.isNullOrBlank() && content != null && content == event.noteBody
+            content?.takeUnless { commentAsContent }?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            event.noteBody?.takeIf { it.isNotBlank() && it != event.contentLabel }?.let {
+            pullSummary?.let { FeedPullLabels(it) }
+            if (commentAsContent) {
+                FeedMarkdownPreview(content, onReadMore = onClick.takeIf { target != null })
+            }
+            event.noteBody?.takeIf { it.isNotBlank() && it != content }?.let {
                 FeedMarkdownPreview(it, onReadMore = onClick.takeIf { target != null })
             }
-            event.ref?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            if (pullSummary == null) {
+                event.ref?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
             }
             formatIssueDisplayTime(event.createdAt, now)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -346,10 +380,55 @@ private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick:
 }
 
 @Composable
+private fun FeedPullLabels(summary: FeedPullSummary) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        summary.state?.let { FeedActionLabel(it) }
+        if (summary.sourceBranch != null || summary.targetBranch != null) {
+            Row(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(colors.surfaceContainerLow)
+                    .border(1.dp, colors.outlineVariant, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                summary.sourceBranch?.let { FeedBranchLabel(it, Modifier.weight(1f, fill = false)) }
+                if (summary.sourceBranch != null && summary.targetBranch != null) {
+                    Text("→", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+                summary.targetBranch?.let {
+                    FeedBranchLabel(it, if (summary.sourceBranch != null) Modifier.widthIn(max = 88.dp) else Modifier)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedBranchLabel(branch: String, modifier: Modifier = Modifier) {
+    Text(
+        text = branch,
+        style = MaterialTheme.typography.labelSmall,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun FeedActionLabel(action: String) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (background, foreground) = when (action.trim().lowercase(Locale.ROOT)) {
-        "opened", "reopened", "created" ->
+        "open", "opened", "reopened", "created" ->
             if (isDark) Color(0xFF0D2818) to Color(0xFF3FB950)
             else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
         "closed" ->

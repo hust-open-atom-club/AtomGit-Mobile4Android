@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hfad.atomgit.data.model.FeedEvent
+import com.hfad.atomgit.data.model.FeedPullRef
+import com.hfad.atomgit.data.model.FeedPullSummary
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.remote.error.map
@@ -15,6 +17,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
 data class FeedProject(val owner: String, val repo: String) {
@@ -66,6 +70,25 @@ class FeedViewModel @Inject constructor(
     private val pages = mutableMapOf<String, FeedPageState>()
     private var job: Job? = null
     private var started = false
+    private val _pullSummaries = MutableStateFlow<Map<FeedPullRef, FeedPullSummary?>>(emptyMap())
+    val pullSummaries = _pullSummaries.asStateFlow()
+    private val pullJobs = mutableMapOf<FeedPullRef, Job>()
+    private val pullRequests = Semaphore(2)
+
+    fun loadPullSummary(pull: FeedPullRef) {
+        if (pull in _pullSummaries.value || pull in pullJobs) return
+        val request = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val summary = pullRequests.withPermit { repository.getPullSummary(pull) }
+                coroutineContext.ensureActive()
+                _pullSummaries.value += (pull to summary)
+            } finally {
+                if (pullJobs[pull] === coroutineContext[Job]) pullJobs.remove(pull)
+            }
+        }
+        pullJobs[pull] = request
+        request.start()
+    }
 
     fun start() {
         if (started) return
@@ -115,7 +138,12 @@ class FeedViewModel @Inject constructor(
         }
     }
 
-    fun refresh() = load(reset = true)
+    fun refresh() {
+        pullJobs.values.toList().forEach { it.cancel() }
+        pullJobs.clear()
+        _pullSummaries.value = emptyMap()
+        load(reset = true)
+    }
 
     fun loadMore() {
         val feed = _state.value.feed
