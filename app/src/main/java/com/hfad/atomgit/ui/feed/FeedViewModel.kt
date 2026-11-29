@@ -32,7 +32,10 @@ data class FeedPageState(
     val syncedAt: Long? = null,
     val error: ApiError? = null,
     val failedRefresh: Boolean = false,
-)
+    val restoreToPage: Int = 0,
+) {
+    val isRestoring: Boolean get() = restoreToPage > page && !endReached
+}
 
 enum class FeedSource { Mine, Project }
 
@@ -67,7 +70,7 @@ class FeedViewModel @Inject constructor(
     fun start() {
         if (started) return
         started = true
-        load(reset = true)
+        load(reset = true, restoreToPage = savedPageCount(_state.value.project))
     }
 
     fun selectProject(project: FeedProject?) {
@@ -104,76 +107,98 @@ class FeedViewModel @Inject constructor(
         }
         val cached = pages[sourceKey(project)] ?: FeedPageState()
         _state.value = FeedUiState(project, cached, source)
-        if (!cached.loaded) load(reset = true)
+        if (!cached.loaded || cached.isRestoring) {
+            load(
+                reset = !cached.loaded,
+                restoreToPage = if (cached.loaded) cached.restoreToPage else savedPageCount(project),
+            )
+        }
     }
 
     fun refresh() = load(reset = true)
 
     fun loadMore() {
         val feed = _state.value.feed
-        if (!feed.loaded || feed.isLoading || feed.isLoadingMore || feed.endReached || feed.error != null) return
+        if (!feed.loaded || feed.isLoading || feed.isLoadingMore || feed.isRestoring || feed.endReached || feed.error != null) return
         load(reset = false)
     }
 
     fun retry() {
         val feed = _state.value.feed
         if (feed.isLoading || feed.isLoadingMore) return
-        load(reset = !feed.loaded || feed.failedRefresh)
+        load(reset = !feed.loaded || feed.failedRefresh, restoreToPage = feed.restoreToPage)
     }
 
-    private fun load(reset: Boolean) {
+    private fun load(reset: Boolean, restoreToPage: Int = 0) {
         if (_state.value.needsProject) return
         job?.cancel()
         val snapshot = _state.value
-        val previous = snapshot.feed
-        val requestedNext = if (reset) null else previous.next
-        val requestedPage = if (reset) 1 else previous.page + 1
+        var previous = snapshot.feed
         _state.value = snapshot.copy(feed = previous.copy(
             isLoading = reset,
             isLoadingMore = !reset,
             error = null,
+            restoreToPage = restoreToPage,
         ))
         job = viewModelScope.launch {
             val project = snapshot.project
-            val result = if (project == null) {
-                repository.listMyEvents(requestedNext).map {
-                    // 游标重复时停止续页，避免反复请求同一批动态。
-                    EventPage(it.items, it.next, it.next.isNullOrBlank() || it.next == requestedNext)
+            var resetPage = reset
+            while (true) {
+                val requestedNext = if (resetPage) null else previous.next
+                val requestedPage = if (resetPage) 1 else previous.page + 1
+                val result = if (project == null) {
+                    repository.listMyEvents(requestedNext).map {
+                        // 游标重复时停止续页，避免反复请求同一批动态
+                        EventPage(it.items, it.next, it.next.isNullOrBlank() || it.next == requestedNext)
+                    }
+                } else {
+                    repository.listRepoEvents(project.owner, project.repo, requestedPage, 20).map {
+                        EventPage(it.items, null, !it.hasNextPage)
+                    }
                 }
-            } else {
-                repository.listRepoEvents(project.owner, project.repo, requestedPage, 20).map {
-                    EventPage(it.items, null, !it.hasNextPage)
-                }
-            }
-            coroutineContext.ensureActive()
-            val updated = when (result) {
-                is ApiResult.Success -> {
-                    val page = result.value
-                    val items = (if (reset) page.items else previous.items + page.items)
-                        .distinctBy { it.dedupeKey }
-                        .sortedByDescending { parseNotificationTime(it.createdAt) ?: Long.MIN_VALUE }
-                    FeedPageState(
-                        items = items,
-                        loaded = true,
-                        endReached = page.endReached,
-                        next = page.next,
-                        page = requestedPage,
-                        syncedAt = System.currentTimeMillis(),
+                coroutineContext.ensureActive()
+                val updated = when (result) {
+                    is ApiResult.Success -> {
+                        val page = result.value
+                        val items = (if (resetPage) page.items else previous.items + page.items)
+                            .distinctBy { it.dedupeKey }
+                            .sortedByDescending { parseNotificationTime(it.createdAt) ?: Long.MIN_VALUE }
+                        val restoring = restoreToPage > requestedPage && !page.endReached
+                        FeedPageState(
+                            items = items,
+                            loaded = true,
+                            isLoadingMore = restoring,
+                            endReached = page.endReached,
+                            next = page.next,
+                            page = requestedPage,
+                            syncedAt = System.currentTimeMillis(),
+                            restoreToPage = if (restoring) restoreToPage else 0,
+                        ).also {
+                            savedStateHandle[pageCountKey(project)] = maxOf(it.page, it.restoreToPage)
+                        }
+                    }
+                    is ApiResult.Failure -> previous.copy(
+                        isLoading = false,
+                        isLoadingMore = false,
+                        error = result.error,
+                        failedRefresh = resetPage,
+                        restoreToPage = restoreToPage,
                     )
                 }
-                is ApiResult.Failure -> previous.copy(
-                    isLoading = false,
-                    isLoadingMore = false,
-                    error = result.error,
-                    failedRefresh = reset,
-                )
+                pages[sourceKey(project)] = updated
+                _state.value = snapshot.copy(feed = updated)
+                if (result is ApiResult.Failure || !updated.isRestoring) break
+                previous = updated
+                resetPage = false
             }
-            pages[sourceKey(project)] = updated
-            _state.value = snapshot.copy(feed = updated)
         }
     }
 
     private fun sourceKey(project: FeedProject?): String = project?.key ?: "@me"
+
+    private fun pageCountKey(project: FeedProject?): String = "feed.pages.${sourceKey(project)}"
+
+    private fun savedPageCount(project: FeedProject?): Int = savedStateHandle[pageCountKey(project)] ?: 0
 
     private data class EventPage(val items: List<FeedEvent>, val next: String?, val endReached: Boolean)
 }

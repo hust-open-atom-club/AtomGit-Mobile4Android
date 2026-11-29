@@ -38,11 +38,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,7 +141,6 @@ fun FeedScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedContent(
     state: FeedUiState,
@@ -158,6 +159,17 @@ fun FeedContent(
     val pullState = rememberPullToRefreshState()
     val refreshing = feed.isLoading && feed.loaded
     val now = remember(feed.syncedAt) { System.currentTimeMillis() }
+    var savedIndex by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemIndex) }
+    var savedOffset by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemScrollOffset) }
+    LaunchedEffect(listState, feed.loaded, feed.isRestoring) {
+        if (!feed.loaded || feed.isRestoring) return@LaunchedEffect
+        listState.scrollToItem(savedIndex, savedOffset)
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                savedIndex = index
+                savedOffset = offset
+            }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -233,6 +245,13 @@ fun FeedContent(
             modifier = Modifier.weight(1f),
             indicator = { AtomPullRefreshIndicator(pullState, refreshing) },
         ) {
+            if ((!feed.loaded || feed.isRestoring) && feed.error == null) {
+                SkeletonList(
+                    modifier = Modifier.fillMaxSize().testTag("feed-skeleton"),
+                    loadingLabel = "正在加载动态",
+                ) { FeedSkeletonRow() }
+                return@PullToRefreshBox
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -252,12 +271,6 @@ fun FeedContent(
                     }
                 }
                 when {
-                    feed.isLoading && !feed.loaded -> item {
-                        SkeletonList(
-                            modifier = Modifier.fillParentMaxSize().testTag("feed-skeleton"),
-                            loadingLabel = "正在加载动态",
-                        ) { FeedSkeletonRow() }
-                    }
                     feed.items.isEmpty() && feed.error != null -> item {
                         CenteredMessage(feed.error.message(), Modifier.fillParentMaxSize(), onRetry)
                     }
@@ -272,7 +285,7 @@ fun FeedContent(
                         HorizontalDivider(Modifier.padding(start = 68.dp), color = colors.outlineVariant)
                     }
                 }
-                if (feed.loaded && !feed.endReached && feed.error == null && !feed.isLoading) {
+                if (feed.loaded && !feed.endReached && feed.error == null && !feed.isLoading && !feed.isRestoring) {
                     item(key = "load-more") {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             LoadMoreFooter(feed.items.size, listState, feed.isLoadingMore, onLoadMore)

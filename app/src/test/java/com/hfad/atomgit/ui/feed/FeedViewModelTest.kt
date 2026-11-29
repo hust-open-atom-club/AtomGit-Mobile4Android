@@ -115,6 +115,142 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun recreationReloadsSavedPagesThenContinuesFromRestoredCursor() = runTest {
+        repeat(2) {
+            repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "first"))
+            repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), "second"))
+            repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(3)), "third"))
+        }
+        val original = start()
+        repeat(2) { original.loadMore() }
+
+        val restored = FeedViewModel(repository, savedCopy()).also { it.start() }
+
+        assertEquals(original.state.value.feed.items, restored.state.value.feed.items)
+        assertEquals(3, restored.state.value.feed.page)
+        assertFalse(restored.state.value.feed.isRestoring)
+        assertEquals(listOf(null, "first", "second", null, "first", "second"), repository.cursors)
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(4)), null))
+        restored.loadMore()
+        assertEquals("third", repository.cursors.last())
+        assertEquals(4, restored.state.value.feed.items.size)
+    }
+
+    @Test
+    fun recreationRestoresVisitedSourcesWithIndependentPageCounts() = runTest {
+        repeat(2) {
+            repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "next"))
+            repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), null))
+            repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(3)), true))
+            repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(4)), true))
+            repository.projects += ApiResult.Success(RepoFeedPage(listOf(feedEvent(5)), false))
+        }
+        val original = start()
+        original.loadMore()
+        original.selectProject(FeedProject("alice", "demo"))
+        repeat(2) { original.loadMore() }
+        original.selectSource(FeedSource.Mine)
+
+        val restored = FeedViewModel(repository, savedCopy()).also { it.start() }
+        assertEquals(listOf(feedEvent(2), feedEvent(1)), restored.state.value.feed.items)
+        restored.selectSource(FeedSource.Project)
+        assertEquals(FeedProject("alice", "demo"), restored.state.value.project)
+        assertEquals(listOf(feedEvent(5), feedEvent(4), feedEvent(3)), restored.state.value.feed.items)
+        assertEquals(listOf(1, 2, 3, 1, 2, 3), repository.pageNumbers)
+        restored.selectSource(FeedSource.Mine)
+        assertEquals(listOf(null, "next", null, "next"), repository.cursors)
+    }
+
+    @Test
+    fun failedRestoreRetainsPagesAndRetriesWithoutRestartingFirstPage() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "first"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), "second"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(3)), null))
+        val original = start()
+        repeat(2) { original.loadMore() }
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "first"))
+        repository.mine += ApiResult.Failure(ApiError.Network)
+        val restored = FeedViewModel(repository, savedCopy()).also { it.start() }
+
+        assertEquals(listOf(feedEvent(1)), restored.state.value.feed.items)
+        assertEquals(ApiError.Network, restored.state.value.feed.error)
+        assertTrue(restored.state.value.feed.isRestoring)
+        assertFalse(restored.state.value.feed.isLoadingMore)
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), "second"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(3)), null))
+        restored.retry()
+
+        assertEquals(original.state.value.feed.items, restored.state.value.feed.items)
+        assertFalse(restored.state.value.feed.isRestoring)
+        assertEquals(listOf(null, "first", "second", null, "first", "first", "second"), repository.cursors)
+    }
+
+    @Test
+    fun failedFirstRestorePageCanRetryAndRecoverAllSavedPages() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "next"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), null))
+        val original = start()
+        original.loadMore()
+        repository.mine += ApiResult.Failure(ApiError.Network)
+        val restored = FeedViewModel(repository, savedCopy()).also { it.start() }
+        assertFalse(restored.state.value.feed.loaded)
+        assertTrue(restored.state.value.feed.isRestoring)
+
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "next"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), null))
+        restored.retry()
+
+        assertEquals(original.state.value.feed.items, restored.state.value.feed.items)
+        assertEquals(listOf(null, "next", null, null, "next"), repository.cursors)
+        assertFalse(restored.state.value.feed.isRestoring)
+    }
+
+    @Test
+    fun restorationStopsAtNewEndAndSavesShorterPageCount() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "first"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), "second"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(3)), null))
+        val original = start()
+        repeat(2) { original.loadMore() }
+        val restoredState = savedCopy()
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), null))
+        val restored = FeedViewModel(repository, restoredState).also { it.start() }
+        assertTrue(restored.state.value.feed.endReached)
+        assertFalse(restored.state.value.feed.isRestoring)
+
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "new-next"))
+        val recreated = FeedViewModel(repository, savedCopy(restoredState)).also { it.start() }
+        assertEquals(1, recreated.state.value.feed.page)
+        assertFalse(recreated.state.value.feed.isRestoring)
+        assertEquals(listOf(null, "first", "second", null, null), repository.cursors)
+    }
+
+    @Test
+    fun refreshCancelsPendingRestorationAndDiscardsLatePage() = runTest {
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "next"))
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), null))
+        val original = start()
+        original.loadMore()
+        var pending: Continuation<ApiResult<UserFeedPage>>? = null
+        repository.mineLoader = {
+            if (repository.cursors.last() == null) {
+                ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "next"))
+            } else suspendCoroutine<ApiResult<UserFeedPage>> { pending = it }
+        }
+        val restored = FeedViewModel(repository, savedCopy()).also { it.start() }
+        assertTrue(restored.state.value.feed.isRestoring)
+
+        repository.mineLoader = null
+        repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(3)), "fresh"))
+        restored.refresh()
+        pending!!.resume(ApiResult.Success(UserFeedPage(listOf(feedEvent(2)), null)))
+
+        assertEquals(listOf(feedEvent(3)), restored.state.value.feed.items)
+        assertFalse(restored.state.value.feed.isRestoring)
+        assertEquals("fresh", restored.state.value.feed.next)
+    }
+
+    @Test
     fun failedAppendKeepsItemsAndRetriesSameCursor() = runTest {
         repository.mine += ApiResult.Success(UserFeedPage(listOf(feedEvent(1)), "cursor"))
         repository.mine += ApiResult.Failure(ApiError.Network)
@@ -322,6 +458,10 @@ class FeedViewModelTest {
         assertTrue(vm.state.value.feed.items.isEmpty())
         assertNull(vm.state.value.feed.error)
     }
+
+    private fun savedCopy(handle: SavedStateHandle = savedState) = SavedStateHandle(
+        handle.keys().associateWith { handle.get<Any?>(it) },
+    )
 
     private class FakeFeedRepository : FeedRepository {
         val mine = ArrayDeque<ApiResult<UserFeedPage>>()
