@@ -323,10 +323,14 @@ private fun FeedRow(event: FeedEvent, project: FeedProject?, now: Long, onClick:
                 Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             event.contentLabel?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (event.title.isNullOrBlank() && it == event.noteBody) {
+                    FeedMarkdownPreview(it, onReadMore = onClick.takeIf { target != null })
+                } else {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
             }
             event.noteBody?.takeIf { it.isNotBlank() && it != event.contentLabel }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                FeedMarkdownPreview(it, onReadMore = onClick.takeIf { target != null })
             }
             event.ref?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
