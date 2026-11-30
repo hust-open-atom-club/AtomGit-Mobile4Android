@@ -84,7 +84,7 @@ import java.util.Locale
 @Composable
 fun FeedScreen(
     listState: LazyListState,
-    onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
+    onOpenIssue: (owner: String, repo: String, number: Int, commentId: Long?) -> Unit,
     onOpenPull: (owner: String, repo: String, number: Int) -> Unit,
     onOpenRepo: (owner: String, repo: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -131,7 +131,7 @@ fun FeedScreen(
                 onLoadPullSummary = viewModel::loadPullSummary,
                 onOpenEvent = { event ->
                     when (val target = event.target(state.project)) {
-                        is FeedTarget.Issue -> onOpenIssue(target.project.owner, target.project.repo, target.number)
+                        is FeedTarget.Issue -> onOpenIssue(target.project.owner, target.project.repo, target.number, target.commentId)
                         is FeedTarget.Pull -> onOpenPull(target.project.owner, target.project.repo, target.number)
                         is FeedTarget.Repository -> onOpenRepo(target.project.owner, target.project.repo)
                         is FeedTarget.Web -> {

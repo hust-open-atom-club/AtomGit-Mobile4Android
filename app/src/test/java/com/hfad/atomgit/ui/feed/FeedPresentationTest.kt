@@ -10,8 +10,8 @@ class FeedPresentationTest {
     @Test
     fun actionLinksRouteIssuesAndPullsToTheirOwnRepository() {
         assertEquals(
-            FeedTarget.Issue(FeedProject("other", "repo"), 12),
-            feedEvent().copy(actionUrl = "https://atomgit.com/other/repo/issues/12#note_9").target(project),
+            FeedTarget.Issue(FeedProject("other", "repo"), 12, 9),
+            feedEvent().copy(noteId = 9, actionUrl = "https://atomgit.com/other/repo/issues/12#note_9").target(project),
         )
         for (kind in listOf("pulls", "pull", "merge_requests", "-/merge_requests")) {
             assertEquals(
@@ -24,15 +24,43 @@ class FeedPresentationTest {
     @Test
     fun notesUseProjectUrlOrSelectedProjectWithoutGuessingDisplayName() {
         val event = feedEvent().copy(noteableType = "Issue", noteableIid = 4)
-        assertEquals(FeedTarget.Issue(project, 4), event.target(null))
-        assertEquals(FeedTarget.Issue(project, 4), event.copy(projectUrl = null).target(project))
+        assertEquals(FeedTarget.Issue(project, 4, 1), event.target(null))
+        assertEquals(FeedTarget.Issue(project, 4, 1), event.copy(projectUrl = null).target(project))
         assertNull(event.copy(projectUrl = null).target(null))
         assertEquals(FeedTarget.Pull(project, 4), event.copy(noteableType = "MergeRequest").target(null))
-        assertEquals(FeedTarget.Issue(project, 4), event.copy(projectUrl = "/alice/demo").target(null))
+        assertEquals(FeedTarget.Issue(project, 4, 1), event.copy(projectUrl = "/alice/demo").target(null))
         assertEquals(
-            FeedTarget.Issue(project, 4),
+            FeedTarget.Issue(project, 4, 1),
             event.copy(projectUrl = null, actionUrl = "https://atomgit.com/alice/demo").target(null),
         )
+    }
+
+    @Test
+    fun issueCommentAnchorIsUsedWhenNoteIdIsMissing() {
+        assertEquals(
+            FeedTarget.Issue(project, 4, 17),
+            feedEvent().copy(noteId = null, actionUrl = "/alice/demo/issues/4#note_17").target(null),
+        )
+        assertEquals(
+            FeedTarget.Issue(project, 4, 8),
+            feedEvent().copy(noteId = 8, actionUrl = "/alice/demo/issues/4#note_17").target(null),
+        )
+    }
+
+    @Test
+    fun ordinaryIssueEventsAndInvalidCommentIdsOpenAtTheTop() {
+        for (id in listOf(null, 0L, -1L)) {
+            assertEquals(
+                FeedTarget.Issue(project, 4),
+                feedEvent().copy(noteId = id, actionUrl = "/alice/demo/issues/4").target(null),
+            )
+        }
+        for (fragment in listOf("note_0", "note_-5", "note_999999999999999999999", "unrelated")) {
+            assertEquals(
+                FeedTarget.Issue(project, 4),
+                feedEvent().copy(noteId = null, actionUrl = "/alice/demo/issues/4#$fragment").target(null),
+            )
+        }
     }
 
     @Test

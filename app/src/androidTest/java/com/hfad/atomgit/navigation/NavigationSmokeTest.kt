@@ -57,7 +57,7 @@ class NavigationSmokeTest {
             AtomGitTheme {
                 FeedScreen(
                     listState = rememberLazyListState(),
-                    onOpenIssue = { owner, repo, number -> opened = Triple(owner, repo, number) },
+                    onOpenIssue = { owner, repo, number, _ -> opened = Triple(owner, repo, number) },
                     onOpenPull = { _, _, _ -> },
                     onOpenRepo = { _, _ -> },
                     viewModel = viewModel,

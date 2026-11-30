@@ -1,6 +1,7 @@
 package com.hfad.atomgit.ui.issue
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,7 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -56,8 +57,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -88,6 +91,10 @@ import com.hfad.atomgit.ui.theme.AccentBlueBright
 import com.hfad.atomgit.ui.theme.AccentBlueContainer
 import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 private val ClosedPurple = Color(0xFF8250DF)
 private val ClosedPurpleContainer = Color(0xFFF3EEFF)
@@ -112,6 +119,7 @@ fun IssueDetailScreen(
         onLoadMoreComments = viewModel::loadMoreComments,
         onDraftChange = viewModel::updateDraft,
         onPostComment = viewModel::postComment,
+        commentId = route.commentId,
         modifier = modifier,
     )
 }
@@ -128,8 +136,47 @@ internal fun IssueDetailContent(
     onDraftChange: (String) -> Unit,
     onPostComment: () -> Unit,
     modifier: Modifier = Modifier,
+    commentId: Long? = null,
 ) {
     val uriHandler = LocalUriHandler.current
+    val listState = rememberLazyListState()
+    var locationHandled by remember(state.owner, state.repo, state.number, commentId) { mutableStateOf(false) }
+    var highlightedCommentId by remember { mutableStateOf<Long?>(null) }
+    val commentHighlight = remember { Animatable(0f) }
+    val location = issueCommentLocation(state, commentId)
+    LaunchedEffect(location, locationHandled, commentId) {
+        if (locationHandled) return@LaunchedEffect
+        when (location) {
+            is IssueCommentLocation.Found -> {
+                snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > location.itemIndex }
+                try {
+                    val durationScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                    withContext(object : MotionDurationScale {
+                        override val scaleFactor = durationScale * 2.5f
+                    }) {
+                        listState.animateScrollToItem(location.itemIndex)
+                    }
+                    highlightedCommentId = commentId
+                } finally {
+                    locationHandled = true
+                }
+            }
+            IssueCommentLocation.LoadMore -> onLoadMoreComments()
+            else -> Unit
+        }
+    }
+    LaunchedEffect(highlightedCommentId) {
+        commentHighlight.snapTo(0f)
+        if (highlightedCommentId != null) {
+            repeat(2) {
+                commentHighlight.animateTo(1f, tween(220))
+                delay(80.milliseconds)
+                commentHighlight.animateTo(0f, tween(380))
+                delay(120.milliseconds)
+            }
+            highlightedCommentId = null
+        }
+    }
     var menuExpanded by remember { mutableStateOf(false) }
     var commentSheetOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -161,6 +208,27 @@ internal fun IssueDetailContent(
                 openIssuePage(uriHandler, pageUrl) { notice = it }
             },
         )
+        if (!locationHandled && commentId != null && state.issue != null) {
+            val locationMessage = when {
+                location == IssueCommentLocation.Missing -> "未找到这条评论，可能已被删除"
+                state.commentsError != null -> "评论定位失败，请重试加载评论"
+                else -> "正在定位评论…"
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = locationMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).testTag("issue-comment-location"),
+                )
+                if (state.commentsError != null) {
+                    TextButton(onClick = onRetryComments) { Text("重试") }
+                }
+            }
+        }
         when {
             state.issue == null && state.isLoading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -190,6 +258,7 @@ internal fun IssueDetailContent(
                 val nowMillis = remember { System.currentTimeMillis() }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 96.dp),
                     ) {
@@ -236,6 +305,9 @@ internal fun IssueDetailContent(
                                 comment = comment,
                                 nowMillis = nowMillis,
                                 showConnector = index < state.comments.lastIndex || !state.commentsEndReached,
+                                highlightProgress = if (comment.id != null && comment.id == highlightedCommentId) {
+                                    commentHighlight.value
+                                } else 0f,
                             )
                         }
                         if (state.comments.isEmpty() && state.commentsError == null && !state.isLoadingComments) {
@@ -420,7 +492,6 @@ private fun IssueCommentsSectionTitle(count: Int) {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IssueStatusRow(issue: IssueDetail) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -618,7 +689,6 @@ private fun IssueJourneyPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun JourneyTimelineRow(
     event: IssueJourneyEvent,
@@ -787,7 +857,7 @@ private fun journeyActionSuffix(event: IssueJourneyEvent): String = when (event.
 }
 
 private fun formatJourneyTimestamp(millis: Long): String {
-    val formatter = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+    val formatter = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
     return formatter.format(java.util.Date(millis))
 }
 
@@ -855,12 +925,20 @@ private fun CommentTimelineRow(
     comment: IssueComment,
     nowMillis: Long,
     showConnector: Boolean,
+    highlightProgress: Float = 0f,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag("issue-comment-${comment.id}")
+            .then(
+                if (highlightProgress > 0f) Modifier
+                    .background(colors.primaryContainer.copy(alpha = 0.35f * highlightProgress), RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.primary.copy(alpha = 0.5f * highlightProgress), RoundedCornerShape(8.dp))
+                else Modifier,
+            ),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Avatar(
