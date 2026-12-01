@@ -369,6 +369,8 @@ class RepoDetailViewModelTest {
         }
 
         override suspend fun counts(login: String) = ProfileCounts()
+
+        override suspend fun orgAndStarCounts(login: String) = ProfileCounts()
     }
 
     private class FakeContents : RepoContentRepository {

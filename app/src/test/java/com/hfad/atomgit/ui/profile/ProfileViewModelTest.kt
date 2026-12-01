@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,7 +42,7 @@ class ProfileViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("J1113449"), userProfileRepository.logins)
-        // 项目数量以「我的项目」列表为准，覆盖 users/{login}/repos 的公开仓库数
+        // 项目数量以「我的项目」列表为准，不用 users/{login}/repos 的公开仓库数
         assertEquals(ProfileCounts(repos = 12L, orgs = 3L, starred = 7L), viewModel.counts.value)
     }
 
@@ -72,12 +73,29 @@ class ProfileViewModelTest {
         sessionRepository.session.value = session("J1113449")
         advanceUntilIdle()
 
-        userProfileRepository.nextCounts = ProfileCounts(repos = 1L, orgs = 4L, starred = 2L)
+        userProfileRepository.nextCounts = ProfileCounts(orgs = 4L, starred = 2L)
         viewModel.refresh()
         advanceUntilIdle()
 
         assertEquals(listOf("J1113449", "J1113449"), userProfileRepository.logins)
         assertEquals(ProfileCounts(repos = 12L, orgs = 4L, starred = 2L), viewModel.counts.value)
+    }
+
+    @Test
+    fun doesNotFallBackToPublicRepoCount() = runTest {
+        val viewModel = viewModel()
+        sessionRepository.session.value = session("J1113449")
+        advanceUntilIdle()
+
+        repoRepository.countResult = null
+        userProfileRepository.nextCounts = ProfileCounts(repos = 5L, orgs = 3L, starred = 7L)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        // my-repos 总数取不到时留空，不拿公开仓库数顶替
+        assertNull(viewModel.counts.value.repos)
+        assertEquals(3L, viewModel.counts.value.orgs)
+        assertEquals(7L, viewModel.counts.value.starred)
     }
 
     private fun viewModel() = ProfileViewModel(
@@ -124,14 +142,16 @@ class ProfileViewModelTest {
 
     private class FakeUserProfileRepository : UserProfileRepository {
         val logins = mutableListOf<String>()
-        var nextCounts = ProfileCounts(repos = 99L, orgs = 3L, starred = 7L)
+        var nextCounts = ProfileCounts(orgs = 3L, starred = 7L)
 
         override suspend fun get(login: String): ApiResult<UserProfile> {
             logins += login
             return ApiResult.Success(UserProfile(login = login))
         }
 
-        override suspend fun counts(login: String): ProfileCounts {
+        override suspend fun counts(login: String): ProfileCounts = orgAndStarCounts(login)
+
+        override suspend fun orgAndStarCounts(login: String): ProfileCounts {
             logins += login
             return nextCounts
         }

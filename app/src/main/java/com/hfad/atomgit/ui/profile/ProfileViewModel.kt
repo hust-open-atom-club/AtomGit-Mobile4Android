@@ -83,7 +83,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     private suspend fun loadCounts(login: String) {
-        val remote = userProfileRepository.counts(login)
-        _counts.value = remote.copy(repos = repoRepository.countMine() ?: remote.repos)
+        val remote = userProfileRepository.orgAndStarCounts(login)
+        _counts.value = remote.copy(repos = repoRepository.countMine())
     }
 }
