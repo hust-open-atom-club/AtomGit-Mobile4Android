@@ -1,5 +1,7 @@
 package com.hfad.atomgit.data.repository
 
+import com.hfad.atomgit.data.model.FeedPullRef
+import com.hfad.atomgit.data.model.FeedPullSummary
 import com.hfad.atomgit.data.remote.RemoteTestFixture
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
@@ -35,6 +37,50 @@ class FeedRepositoryTest {
     @After
     fun tearDown() {
         fixture.close()
+    }
+
+    @Test
+    fun pullSummaryUsesMergeTimeAndBranchRefsFromThePullEndpoint() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"number":1,"state":"closed","merged_at":"2026-11-27T10:00:00Z","head":{"ref":"feature/feed"},"base":{"ref":"main"}}""",
+        ))
+
+        val summary = repository.getPullSummary(FeedPullRef("alice", "demo", 1))
+
+        assertEquals(FeedPullSummary("merged", "feature/feed", "main"), summary)
+        assertEquals("/api/v5/repos/alice/demo/pulls/1", fixture.server.takeRequest().path)
+    }
+
+    @Test
+    fun approvedButOpenPullIsNotShownAsMerged() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"number":1,"state":"open","merged_at":null,"assignees":[{"accept":true}],"head":{"ref":"feature/feed"},"base":{"ref":"main"}}""",
+        ))
+        assertEquals(
+            FeedPullSummary("open", "feature/feed", "main"),
+            repository.getPullSummary(FeedPullRef("alice", "demo", 1)),
+        )
+    }
+
+    @Test
+    fun missingPullFieldsDoNotCreateInventedStatusOrBranches() = runTest {
+        fixture.server.enqueue(MockResponse().setBody("""{"number":1,"head":{"ref":" "}}"""))
+        assertNull(repository.getPullSummary(FeedPullRef("alice", "demo", 1)))
+    }
+
+    @Test
+    fun unavailablePullSummaryDoesNotPreventLoadingActivity() = runTest {
+        fixture.server.enqueue(MockResponse().setResponseCode(403).setBody("{}"))
+        assertNull(repository.getPullSummary(FeedPullRef("alice", "demo", 1)))
+        fixture.server.enqueue(MockResponse().setBody("""{"events":{},"next":null}"""))
+        assertTrue(repository.listMyEvents().valueOrFail().items.isEmpty())
+    }
+
+    @Test
+    fun pullSummaryWithoutAccountDoesNotSendARequest() = runTest {
+        accountSource.clear()
+        assertNull(repository.getPullSummary(FeedPullRef("alice", "demo", 1)))
+        assertEquals(0, fixture.server.requestCount)
     }
 
     @Test
@@ -137,6 +183,72 @@ class FeedRepositoryTest {
     }
 
     @Test
+    fun listRepoEvents_acceptsBooleanPaginationAndPreservesEventContent() = runTest {
+        fixture.server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "events": [{
+                    "action": 6,
+                    "action_name": "commented on",
+                    "author": {"id": 123, "username": "alice", "name": "Alice"},
+                    "created_at": "2026-11-24T14:05:09.973Z",
+                    "project_id": 7,
+                    "project_name": "alice/demo",
+                    "target_title": "事项标题",
+                    "title": "备用标题",
+                    "note": {"id": 9, "body": "评论正文", "noteable_type": "Issue", "noteable_iid": 5},
+                    "_links": {
+                      "project": "https://atomgit.com/alice/demo",
+                      "action_type": "https://atomgit.com/alice/demo/issues/5#note_9"
+                    }
+                  }],
+                  "has_next_page": false
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val page = repository.listRepoEvents("alice", "demo", page = 1, perPage = 20).valueOrFail()
+
+        assertFalse(page.hasNextPage)
+        val event = page.items.single()
+        assertEquals("Alice", event.authorName)
+        assertEquals("评论正文", event.noteBody)
+        assertEquals("事项标题", event.title)
+        assertEquals(5, event.noteableIid)
+        assertEquals("https://atomgit.com/alice/demo/issues/5#note_9", event.actionUrl)
+    }
+
+    @Test
+    fun listRepoEvents_booleanTrueAllowsLoadingNextPage() = runTest {
+        fixture.server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"events":[],"has_next_page":true}"""),
+        )
+
+        val page = repository.listRepoEvents("alice", "demo", page = 1, perPage = 20).valueOrFail()
+
+        assertTrue(page.hasNextPage)
+    }
+
+    @Test
+    fun listMyEvents_readsTargetTitleForIssueActivities() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"events":{"2026-11-24":[{"action_name":"opened","target_title":"Issue 标题","target_type":"Issue","target_iid":5,"title":"备用标题"}]},"next":null}""",
+        ))
+        val event = repository.listMyEvents().valueOrFail().items.single()
+        assertEquals("Issue 标题", event.title)
+    }
+
+    @Test
+    fun listMyEvents_blankTargetTitlePreservesLegacyTitle() = runTest {
+        fixture.server.enqueue(MockResponse().setBody(
+            """{"events":{"2026-11-24":[{"target_title":" ","title":"原有标题"}]},"next":null}""",
+        ))
+        assertEquals("原有标题", repository.listMyEvents().valueOrFail().items.single().title)
+    }
+
+    @Test
     fun listRepoEvents_mapsHasNextPage() = runTest {
         fixture.server.enqueue(
             MockResponse()
@@ -169,6 +281,7 @@ class FeedRepositoryTest {
         assertEquals(1, page.items.size)
         assertTrue(page.hasNextPage)
         assertEquals("push", page.items.single().actionName)
+        assertEquals("pushed to main", page.items.single().title)
 
         fixture.server.enqueue(
             MockResponse()

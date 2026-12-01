@@ -19,6 +19,8 @@ import com.hfad.atomgit.data.model.RepoRefKind
 import com.hfad.atomgit.ui.code.CodeViewerBody
 import com.hfad.atomgit.ui.code.CodeViewerUiState
 import com.hfad.atomgit.ui.components.CodeBlock
+import com.hfad.atomgit.ui.components.SkeletonList
+import com.hfad.atomgit.ui.feed.FeedSkeletonRow
 import com.hfad.atomgit.ui.repo.RepoDetailContent
 import com.hfad.atomgit.ui.repo.RepoDetailTab
 import com.hfad.atomgit.ui.repo.RepoDetailUiState
@@ -46,6 +48,22 @@ fun greet(name: String, times: Int = 1): String {
     return "Hello, " + name + "!".repeat(times)
 }
 """
+
+@Preview(name = "动态骨架屏 · 浅色", showBackground = true, heightDp = 700)
+@Composable
+private fun FeedSkeletonLightPreview() {
+    AtomGitTheme(darkTheme = false) {
+        SkeletonList(loadingLabel = "正在加载动态") { FeedSkeletonRow() }
+    }
+}
+
+@Preview(name = "动态骨架屏 · 深色", showBackground = true, heightDp = 700)
+@Composable
+private fun FeedSkeletonDarkPreview() {
+    AtomGitTheme(darkTheme = true) {
+        SkeletonList(loadingLabel = "正在加载动态") { FeedSkeletonRow() }
+    }
+}
 
 private val DarkPrefs = CodeViewerPreferences(alwaysDarkTheme = true, showLineNumbers = true)
 private val LightPrefs = CodeViewerPreferences(alwaysDarkTheme = false, showLineNumbers = true)

@@ -120,7 +120,11 @@ fun AtomGitNavHost(
                     entry<FeedRoute> {
                         FeedScreen(
                             listState = listStates.getValue(TopLevelTab.Feed),
-                            onOpenIssue = { owner, repo, number -> navState.push(IssueDetailRoute(owner, repo, number)) },
+                            onOpenIssue = { owner, repo, number, commentId ->
+                                navState.push(IssueDetailRoute(owner, repo, number, commentId))
+                            },
+                            onOpenPull = { owner, repo, number -> navState.push(PullDetailRoute(owner, repo, number)) },
+                            onOpenRepo = { owner, repo -> navState.push(RepoDetailRoute(owner, repo)) },
                         )
                     }
                     entry<TodoRoute> {

@@ -58,6 +58,7 @@ data class IssueDetailRoute(
     val owner: String,
     val repo: String,
     val number: Int,
+    val commentId: Long? = null,
 ) : Route
 
 /** 共用 PR 详情路由（阶段 1 仅占位入口） */

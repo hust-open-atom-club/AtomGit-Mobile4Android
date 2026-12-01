@@ -1,26 +1,34 @@
 package com.hfad.atomgit.navigation
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.lifecycle.SavedStateHandle
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.hfad.atomgit.data.model.PagedItems
+import com.hfad.atomgit.data.model.FeedEvent
+import com.hfad.atomgit.data.model.UserFeedPage
+import com.hfad.atomgit.data.model.RepoFeedPage
 import com.hfad.atomgit.data.model.TodoItem
 import com.hfad.atomgit.data.remote.api.IssueState
 import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.TodoRepository
+import com.hfad.atomgit.data.repository.FeedRepository
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import com.hfad.atomgit.ui.theme.AtomGitTheme
 import com.hfad.atomgit.ui.todo.TodoScreen
 import com.hfad.atomgit.ui.todo.TodoViewModel
+import com.hfad.atomgit.ui.feed.FeedScreen
+import com.hfad.atomgit.ui.feed.FeedViewModel
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
 /**
- * 导航骨架的测试：动态占位详情往返；待办页在无 Hilt 环境下直接挂载 ViewModel。
+ * 在无 Hilt 环境下验证动态跳转回调与待办入口。
  */
 class NavigationSmokeTest {
 
@@ -28,22 +36,38 @@ class NavigationSmokeTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun openingDetailFromFeedReturnsToSameTab() {
+    fun feedActivityOpensAssociatedIssue() {
+        var opened: Triple<String, String, Int>? = null
+        val event = FeedEvent(
+            accountId = "acct-1", action = 1, actionName = "commented",
+            createdAt = "2026-11-26T12:00:00Z", projectId = 1, projectName = "alice/demo",
+            title = "更新了 Issue", authorUsername = "alice", noteId = 9,
+            noteableType = "Issue", noteableIid = 12, actionUrl = null,
+            projectUrl = "https://atomgit.com/alice/demo",
+        )
+        val repository = object : FeedRepository {
+            override suspend fun listMyEvents(next: String?) =
+                ApiResult.Success(UserFeedPage(listOf(event), null))
+
+            override suspend fun listRepoEvents(owner: String, repo: String, page: Int, perPage: Int) =
+                ApiResult.Success(RepoFeedPage(emptyList(), false))
+        }
+        val viewModel = FeedViewModel(repository, SavedStateHandle())
         composeRule.setContent {
             AtomGitTheme {
-                AtomGitNavHost()
+                FeedScreen(
+                    listState = rememberLazyListState(),
+                    onOpenIssue = { owner, repo, number, _ -> opened = Triple(owner, repo, number) },
+                    onOpenPull = { _, _, _ -> },
+                    onOpenRepo = { _, _ -> },
+                    viewModel = viewModel,
+                )
             }
         }
 
         composeRule.onNodeWithTag("screen-feed").assertIsDisplayed()
-
-        composeRule.onNodeWithText("打开 Issue 详情").performClick()
-        composeRule.onNodeWithTag("screen-issue-detail").assertIsDisplayed()
-        composeRule.onNodeWithTag("tab-Feed").assertIsDisplayed()
-
-        composeRule.onNodeWithText("返回").performClick()
-        composeRule.onNodeWithTag("screen-feed").assertIsDisplayed()
-        composeRule.onNodeWithTag("tab-Feed").assertIsDisplayed()
+        composeRule.onNodeWithText("更新了 Issue").performClick()
+        composeRule.runOnIdle { assertEquals(Triple("alice", "demo", 12), opened) }
     }
 
     @Test

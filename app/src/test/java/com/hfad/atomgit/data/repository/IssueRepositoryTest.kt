@@ -6,6 +6,7 @@ import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,6 +61,45 @@ class IssueRepositoryTest {
         assertEquals("北不选狙", issue.authorName)
         assertEquals(listOf("bob"), issue.assignees)
         assertEquals("/api/v5/repos/acme/demo/issues/3", fixture.server.takeRequest().path)
+    }
+
+    @Test
+    fun get_retriesConnectionAbortAndLoadsIssue() = runTest {
+        fixture.server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        fixture.server.enqueue(MockResponse().setResponseCode(200).setBody(ISSUE_JSON))
+
+        val issue = repository.get("acme", "demo", 3).valueOrFail()
+
+        assertEquals(3, issue.number)
+        assertEquals(2, fixture.server.requestCount)
+        repeat(2) {
+            assertEquals("/api/v5/repos/acme/demo/issues/3", fixture.server.takeRequest().path)
+        }
+    }
+
+    @Test
+    fun listComments_retriesConnectionAbortOnSamePage() = runTest {
+        fixture.server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        fixture.server.enqueue(MockResponse().setResponseCode(200).setBody(COMMENTS_JSON))
+
+        val comments = repository.listComments("acme", "demo", 3, page = 1, perPage = 30).valueOrFail()
+
+        assertEquals(11L, comments.single().id)
+        assertEquals(2, fixture.server.requestCount)
+        repeat(2) {
+            assertEquals("/api/v5/repos/acme/demo/issues/3/comments?page=1&per_page=30", fixture.server.takeRequest().path)
+        }
+    }
+
+    @Test
+    fun createComment_connectionAbortReturnsUncertainWithoutRetry() = runTest {
+        fixture.server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        fixture.server.enqueue(MockResponse().setResponseCode(201).setBody(COMMENT_JSON))
+
+        val result = repository.createComment("acme", "demo", 3, "评论内容")
+
+        assertEquals(ApiResult.Failure(ApiError.WriteUncertain), result)
+        assertEquals(1, fixture.server.requestCount)
     }
 
     @Test

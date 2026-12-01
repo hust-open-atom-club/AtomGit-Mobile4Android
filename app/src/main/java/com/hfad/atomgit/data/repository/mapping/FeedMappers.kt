@@ -10,13 +10,18 @@ fun EventDto.toFeedEvent(accountId: String): FeedEvent = FeedEvent(
     createdAt = createdAt,
     projectId = projectId,
     projectName = projectName,
-    title = title,
+    title = targetTitle?.takeIf { it.isNotBlank() } ?: title,
     authorUsername = authorUsername ?: author?.username ?: author?.login,
     noteId = note?.id,
     noteableType = note?.noteableType,
     noteableIid = note?.noteableIid,
     actionUrl = links?.actionType,
     projectUrl = links?.project,
+    authorName = author?.name,
+    authorAvatarUrl = author?.avatarUrl,
+    noteBody = note?.body,
+    commitTitle = pushData?.commitTitle,
+    ref = pushData?.ref,
 )
 
 /**
