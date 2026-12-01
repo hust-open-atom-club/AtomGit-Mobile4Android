@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Star
@@ -21,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -40,7 +37,7 @@ import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 
 /**
  * 我的入口。资料、项目和组织用本页示例数据；设置与仓库可跳转，其余点击只做按压或展开。
- * 上板块贴顶，以「热门」为界拆成上下两块白底面板。
+ * 上板块贴顶，资料与项目/组织/已加星标拆成上下两块白底面板。
  */
 @Composable
 fun ProfileScreen(
@@ -115,19 +112,6 @@ fun ProfileScreen(
                 item {
                     ProfilePanel {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            SectionLabel("热门")
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                items(ProfileSample.repos, key = { "${it.owner}/${it.name}" }) { repo ->
-                                    RepoCard(
-                                        repo = repo,
-                                        onClick = {},
-                                        modifier = Modifier.fillParentMaxWidth(0.62f),
-                                    )
-                                }
-                            }
                             ProfileMenuRow(
                                 iconBackground = Color(0xFF2F363D),
                                 title = "项目",
@@ -183,14 +167,4 @@ private fun ProfilePanel(
     ) {
         content()
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
 }
