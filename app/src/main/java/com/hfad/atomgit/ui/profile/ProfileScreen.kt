@@ -39,8 +39,7 @@ import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.InboxScreenTitleBar
 
 /**
- * 我的入口。资料、项目和组织用本页示例数据；设置与仓库可跳转，其余点击只做按压或展开。
- * 上板块贴顶，资料与项目/组织/已加星标拆成上下两块白底面板。
+ * 我的入口
  */
 @Composable
 fun ProfileScreen(
@@ -53,7 +52,7 @@ fun ProfileScreen(
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    val repoCount by viewModel.repoCount.collectAsStateWithLifecycle()
+    val counts by viewModel.counts.collectAsStateWithLifecycle()
     val displayName = session?.name?.takeIf { it.isNotBlank() } ?: session?.login ?: "未登录"
     val pageBackground = MaterialTheme.colorScheme.surfaceVariant
     val snackbarHostState = remember { SnackbarHostState() }
@@ -136,7 +135,7 @@ fun ProfileScreen(
                                 ProfileMenuRow(
                                     iconBackground = Color(0xFF2F363D),
                                     title = "项目",
-                                    count = repoCount?.toString().orEmpty(),
+                                    count = counts.repos?.toString().orEmpty(),
                                     onClick = onOpenRepos,
                                     icon = { MenuGlyph(Color.White) },
                                     modifier = Modifier.padding(top = 8.dp),
@@ -144,13 +143,13 @@ fun ProfileScreen(
                                 ProfileMenuRow(
                                     iconBackground = Color(0xFFFF9F1A),
                                     title = "组织",
-                                    count = "0",
+                                    count = counts.orgs?.toString().orEmpty(),
                                     icon = { OrgGlyph(Color.White) },
                                 )
                                 ProfileMenuRow(
                                     iconBackground = Color(0xFFF5C518),
                                     title = "已加星标",
-                                    count = "94",
+                                    count = counts.starred?.toString().orEmpty(),
                                     icon = {
                                         Icon(
                                             imageVector = Icons.Outlined.Star,
