@@ -17,6 +17,8 @@ interface UserProfileRepository {
     suspend fun get(login: String): ApiResult<UserProfile>
 
     suspend fun counts(login: String): ProfileCounts
+
+    suspend fun orgAndStarCounts(login: String): ProfileCounts
 }
 
 @Singleton
@@ -28,8 +30,12 @@ class DefaultUserProfileRepository @Inject constructor(
         api.getUser(login).toUserProfile()
     }
 
-    override suspend fun counts(login: String): ProfileCounts = ProfileCounts(
-        repos = apiCall { api.listUserRepos(login, 1, 1) }.totalCountOf(),
+    override suspend fun counts(login: String): ProfileCounts {
+        val repos = apiCall { api.listUserRepos(login, 1, 1) }.totalCountOf()
+        return orgAndStarCounts(login).copy(repos = repos)
+    }
+
+    override suspend fun orgAndStarCounts(login: String): ProfileCounts = ProfileCounts(
         orgs = apiCall { api.listUserOrgs(login, 1, 1) }.totalCountOf(),
         starred = apiCall { api.listUserStarred(login, 1, 1) }.totalCountOf(),
     )

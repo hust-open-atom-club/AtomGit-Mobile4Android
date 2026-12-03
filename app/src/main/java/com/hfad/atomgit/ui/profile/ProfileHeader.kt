@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +32,6 @@ fun ProfileHeader(
     onOpenFollowers: () -> Unit,
     onOpenFollowing: () -> Unit,
     modifier: Modifier = Modifier,
-    onSettingsClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -63,17 +61,6 @@ fun ProfileHeader(
                         text = login,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            onSettingsClick?.let { openSettings ->
-                Pressable(onClick = openSettings, showRipple = false) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "设置",
-                        modifier = Modifier
-                            .size(40.dp)
-                            .padding(8.dp),
                     )
                 }
             }

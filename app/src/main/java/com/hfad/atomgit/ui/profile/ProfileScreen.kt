@@ -11,17 +11,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -37,10 +36,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.FollowKind
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
+import com.hfad.atomgit.ui.components.InboxScreenTitleBar
 
 /**
- * 我的入口。资料、项目和组织用本页示例数据；设置与仓库可跳转，其余点击只做按压或展开。
- * 上板块贴顶，以「热门」为界拆成上下两块白底面板。
+ * 我的入口
  */
 @Composable
 fun ProfileScreen(
@@ -53,7 +52,7 @@ fun ProfileScreen(
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    val repoCount by viewModel.repoCount.collectAsStateWithLifecycle()
+    val counts by viewModel.counts.collectAsStateWithLifecycle()
     val displayName = session?.name?.takeIf { it.isNotBlank() } ?: session?.login ?: "未登录"
     val pageBackground = MaterialTheme.colorScheme.surfaceVariant
     val snackbarHostState = remember { SnackbarHostState() }
@@ -64,108 +63,114 @@ fun ProfileScreen(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(pageBackground)
             .testTag("screen-profile"),
     ) {
-        val pullRefreshState = rememberPullToRefreshState()
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize(),
-            state = pullRefreshState,
-            indicator = {
-                AtomPullRefreshIndicator(
-                    state = pullRefreshState,
-                    isRefreshing = refreshing,
-                )
-            },
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    ProfilePanel {
-                        ProfileHeader(
-                            displayName = displayName,
-                            login = session?.login.orEmpty(),
-                            avatarUrl = session?.avatarUrl,
-                            bio = session?.bio,
-                            followers = session?.followers ?: 0,
-                            following = session?.following ?: 0,
-                            onSettingsClick = onOpenSettings,
-                            onOpenFollowers = {
-                                session?.login
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { onOpenFollow(it, FollowKind.Followers) }
-                            },
-                            onOpenFollowing = {
-                                session?.login
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { onOpenFollow(it, FollowKind.Following) }
-                            },
-                        )
-                    }
+            InboxScreenTitleBar(title = "我的") {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "设置",
+                    )
                 }
-                item {
-                    ProfilePanel {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            SectionLabel("热门")
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                items(ProfileSample.repos, key = { "${it.owner}/${it.name}" }) { repo ->
-                                    RepoCard(
-                                        repo = repo,
-                                        onClick = {},
-                                        modifier = Modifier.fillParentMaxWidth(0.62f),
-                                    )
-                                }
-                            }
-                            ProfileMenuRow(
-                                iconBackground = Color(0xFF2F363D),
-                                title = "项目",
-                                count = repoCount?.toString().orEmpty(),
-                                onClick = onOpenRepos,
-                                icon = { MenuGlyph(Color.White) },
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                            ProfileMenuRow(
-                                iconBackground = Color(0xFFFF9F1A),
-                                title = "组织",
-                                count = "0",
-                                icon = { OrgGlyph(Color.White) },
-                            )
-                            ProfileMenuRow(
-                                iconBackground = Color(0xFFF5C518),
-                                title = "已加星标",
-                                count = "94",
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Star,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            val pullRefreshState = rememberPullToRefreshState()
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier.fillMaxSize(),
+                state = pullRefreshState,
+                indicator = {
+                    AtomPullRefreshIndicator(
+                        state = pullRefreshState,
+                        isRefreshing = refreshing,
+                    )
+                },
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item {
+                        ProfilePanel {
+                            ProfileHeader(
+                                displayName = displayName,
+                                login = session?.login.orEmpty(),
+                                avatarUrl = session?.avatarUrl,
+                                bio = session?.bio,
+                                followers = session?.followers ?: 0,
+                                following = session?.following ?: 0,
+                                onOpenFollowers = {
+                                    session?.login
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { onOpenFollow(it, FollowKind.Followers) }
+                                },
+                                onOpenFollowing = {
+                                    session?.login
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { onOpenFollow(it, FollowKind.Following) }
                                 },
                             )
                         }
                     }
+                    item {
+                        ProfilePanel {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ProfileMenuRow(
+                                    iconBackground = Color(0xFF2F363D),
+                                    title = "项目",
+                                    count = counts.repos?.toString().orEmpty(),
+                                    onClick = onOpenRepos,
+                                    icon = { MenuGlyph(Color.White) },
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                                ProfileMenuRow(
+                                    iconBackground = Color(0xFFFF9F1A),
+                                    title = "组织",
+                                    count = counts.orgs?.toString().orEmpty(),
+                                    icon = { OrgGlyph(Color.White) },
+                                )
+                                ProfileMenuRow(
+                                    iconBackground = Color(0xFFF5C518),
+                                    title = "已加星标",
+                                    count = counts.starred?.toString().orEmpty(),
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Star,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+            )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(16.dp),
-        )
     }
 }
 
@@ -183,14 +188,4 @@ private fun ProfilePanel(
     ) {
         content()
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
 }
