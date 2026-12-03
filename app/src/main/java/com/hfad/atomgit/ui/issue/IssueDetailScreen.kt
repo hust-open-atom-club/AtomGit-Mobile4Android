@@ -89,6 +89,7 @@ import com.hfad.atomgit.ui.theme.AccentBlue
 import com.hfad.atomgit.ui.theme.AccentBlueBright
 import com.hfad.atomgit.ui.theme.AccentBlueContainer
 import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
+import com.hfad.atomgit.ui.theme.menuContainerColor
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -395,7 +396,6 @@ private fun IssueTopBar(
     onRefresh: () -> Unit,
     onOpenWeb: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     AtomTopBar(onBack = onBack, backTestTag = "issue-detail-back") {
         IconButton(onClick = onShare) {
             Icon(Icons.Outlined.Share, contentDescription = "分享")
@@ -407,7 +407,7 @@ private fun IssueTopBar(
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = onDismissMenu,
-                containerColor = colors.surfaceContainerHigh,
+                containerColor = menuContainerColor,
             ) {
                 DropdownMenuItem(
                     text = { Text("刷新") },

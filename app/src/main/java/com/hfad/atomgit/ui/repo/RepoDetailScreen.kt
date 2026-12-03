@@ -57,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -75,7 +74,7 @@ import com.hfad.atomgit.data.model.RepoRef
 import com.hfad.atomgit.data.model.RepoRefKind
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomTopBar
-import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
+import com.hfad.atomgit.ui.theme.menuContainerColor
 import com.mikepenz.markdown.model.State as MarkdownState
 import com.mikepenz.markdown.model.rememberMarkdownState
 import kotlinx.coroutines.launch
@@ -131,7 +130,6 @@ internal fun RepoDetailContent(
     val uriHandler = LocalUriHandler.current
     var menuExpanded by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val menuColor = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) RepoFilterMenuDark else MaterialTheme.colorScheme.surface
     Surface(modifier = modifier.fillMaxSize().testTag("screen-repo-detail")) {
         Column {
             AtomTopBar(
@@ -143,7 +141,7 @@ internal fun RepoDetailContent(
             ) {
                 Box {
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Outlined.MoreVert, "更多") }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, containerColor = menuColor) {
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, containerColor = menuContainerColor) {
                         DropdownMenuItem(text = { Text("刷新") }, onClick = { menuExpanded = false; onRefresh() })
                         DropdownMenuItem(
                             text = { Text("在网页打开") }, enabled = state.detail?.htmlUrl != null,

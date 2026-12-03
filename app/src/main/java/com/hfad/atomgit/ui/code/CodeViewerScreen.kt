@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -56,7 +55,7 @@ import com.hfad.atomgit.data.model.CodeViewerPreferences
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CodeBlock
-import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
+import com.hfad.atomgit.ui.theme.menuContainerColor
 
 @Composable
 fun CodeViewerScreen(
@@ -125,11 +124,7 @@ fun CodeViewerScreen(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-                        RepoFilterMenuDark
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
+                    containerColor = menuContainerColor,
                 ) {
                     val menuItemColors = MenuDefaults.itemColors(
                         textColor = MaterialTheme.colorScheme.onSurface,

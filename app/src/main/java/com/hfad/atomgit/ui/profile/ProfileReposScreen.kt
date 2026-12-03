@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +56,7 @@ import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
 import com.hfad.atomgit.ui.components.pageBackgroundColor
-import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
+import com.hfad.atomgit.ui.theme.menuContainerColor
 
 @Composable
 fun ProfileReposScreen(
@@ -72,11 +71,6 @@ fun ProfileReposScreen(
     var searching by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val filterMenuColor = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        RepoFilterMenuDark
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
 
     LaunchedEffect(searching) {
         if (searching) focusRequester.requestFocus()
@@ -170,7 +164,7 @@ fun ProfileReposScreen(
                     expanded = visibilityExpanded,
                     onDismissRequest = { visibilityExpanded = false },
                     shape = RoundedCornerShape(12.dp),
-                    containerColor = filterMenuColor,
+                    containerColor = menuContainerColor,
                     tonalElevation = 0.dp,
                     shadowElevation = 6.dp,
                 ) {
