@@ -76,6 +76,8 @@ import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.InboxLayout
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonAvatarRow
+import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.components.pageBackgroundColor
 import kotlin.math.absoluteValue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -220,7 +222,7 @@ fun NotificationInbox(
         ) {
             val error = state.error
             when {
-                state.isLoading && state.threads.isEmpty() -> LoadingState()
+                state.isLoading && state.threads.isEmpty() -> SkeletonList(loadingLabel = "正在加载通知") { SkeletonAvatarRow(withDivider = true) }
                 error != null && state.threads.isEmpty() -> MessageState(
                     message = error.toMessage(),
                     onRetry = onRetry,
@@ -615,16 +617,6 @@ private fun SwipeableNotificationRow(
         NotificationRow(
             thread = thread,
             onClick = onOpen,
-        )
-    }
-}
-
-@Composable
-private fun LoadingState() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 2.dp,
         )
     }
 }

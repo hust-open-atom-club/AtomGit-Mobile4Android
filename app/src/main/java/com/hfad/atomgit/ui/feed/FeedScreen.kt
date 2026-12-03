@@ -68,6 +68,7 @@ import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.LoadMoreFooter
+import com.hfad.atomgit.ui.components.SkeletonFeedRow
 import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.issue.formatIssueDisplayTime
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
@@ -258,7 +259,7 @@ fun FeedContent(
                 SkeletonList(
                     modifier = Modifier.fillMaxSize().testTag("feed-skeleton"),
                     loadingLabel = "正在加载动态",
-                ) { FeedSkeletonRow() }
+                ) { SkeletonFeedRow() }
                 return@PullToRefreshBox
             }
             LazyColumn(

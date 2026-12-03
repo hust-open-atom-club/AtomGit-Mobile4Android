@@ -19,8 +19,8 @@ import com.hfad.atomgit.data.model.RepoRefKind
 import com.hfad.atomgit.ui.code.CodeViewerBody
 import com.hfad.atomgit.ui.code.CodeViewerUiState
 import com.hfad.atomgit.ui.components.CodeBlock
+import com.hfad.atomgit.ui.components.SkeletonFeedRow
 import com.hfad.atomgit.ui.components.SkeletonList
-import com.hfad.atomgit.ui.feed.FeedSkeletonRow
 import com.hfad.atomgit.ui.repo.RepoDetailContent
 import com.hfad.atomgit.ui.repo.RepoDetailTab
 import com.hfad.atomgit.ui.repo.RepoDetailUiState
@@ -53,7 +53,7 @@ fun greet(name: String, times: Int = 1): String {
 @Composable
 private fun FeedSkeletonLightPreview() {
     AtomGitTheme(darkTheme = false) {
-        SkeletonList(loadingLabel = "正在加载动态") { FeedSkeletonRow() }
+        SkeletonList(loadingLabel = "正在加载动态") { SkeletonFeedRow() }
     }
 }
 
@@ -61,7 +61,7 @@ private fun FeedSkeletonLightPreview() {
 @Composable
 private fun FeedSkeletonDarkPreview() {
     AtomGitTheme(darkTheme = true) {
-        SkeletonList(loadingLabel = "正在加载动态") { FeedSkeletonRow() }
+        SkeletonList(loadingLabel = "正在加载动态") { SkeletonFeedRow() }
     }
 }
 

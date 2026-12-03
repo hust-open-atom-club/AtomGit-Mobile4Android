@@ -29,6 +29,8 @@ import com.hfad.atomgit.data.model.FollowKind
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonAvatarRow
+import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
 import com.hfad.atomgit.ui.components.pageBackgroundColor
@@ -67,20 +69,20 @@ fun FollowListScreen(
 
         val pullRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(
-            isRefreshing = state.isLoading,
+            isRefreshing = state.isLoading && state.items.isNotEmpty(),
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
             state = pullRefreshState,
             indicator = {
                 AtomPullRefreshIndicator(
                     state = pullRefreshState,
-                    isRefreshing = state.isLoading,
+                    isRefreshing = state.isLoading && state.items.isNotEmpty(),
                 )
             },
         ) {
             val error = state.error
             when {
-                state.isLoading && state.items.isEmpty() -> Box(modifier = Modifier.fillMaxSize())
+                state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载用户") { SkeletonAvatarRow() }
                 error != null && state.items.isEmpty() -> CenteredMessage(
                     message = error.orEmptyMessage(),
                     onRetry = viewModel::retry,
@@ -114,7 +116,7 @@ private fun FollowList(
     ) {
         itemsIndexed(
             items = state.items,
-            key = { index, item -> if (item.login.isBlank()) "row-$index" else item.login },
+            key = { index, item -> item.login.ifBlank { "row-$index" } },
         ) { _, user ->
             UserRow(user = user, onClick = { onOpenUser(user.login) })
         }

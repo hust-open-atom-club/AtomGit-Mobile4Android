@@ -74,6 +74,8 @@ import com.hfad.atomgit.data.model.RepoRef
 import com.hfad.atomgit.data.model.RepoRefKind
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonColumn
+import com.hfad.atomgit.ui.components.SkeletonTextRow
 import com.hfad.atomgit.ui.theme.menuContainerColor
 import com.mikepenz.markdown.model.State as MarkdownState
 import com.mikepenz.markdown.model.rememberMarkdownState
@@ -449,12 +451,10 @@ private fun RefRow(ref: RepoRef, state: RepoDetailUiState, onRef: (RepoRef) -> U
 @Composable
 private fun LoadingPane() { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
 
-/** 列表 item 时用的加载态 */
+/** 列表 item 时用的加载态：和首屏一样走流光骨架，不用转圈 */
 @Composable
 private fun PaneLoading() {
-    Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(28.dp))
-    }
+    SkeletonColumn(rowCount = 5, loadingLabel = "正在加载列表") { SkeletonTextRow() }
 }
 
 @Composable

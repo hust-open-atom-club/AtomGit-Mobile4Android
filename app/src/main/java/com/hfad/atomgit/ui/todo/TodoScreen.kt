@@ -48,6 +48,8 @@ import com.hfad.atomgit.data.repository.mapping.ownerRepoFromPageUrl
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.InboxLayout
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonCardRow
+import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.components.pageBackgroundColor
 
 @Composable
@@ -122,7 +124,7 @@ fun TodoScreen(
         ) {
             val error = state.error
             when {
-                state.isLoading && state.items.isEmpty() -> LoadingState()
+                state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载待办") { SkeletonCardRow() }
                 error != null && state.items.isEmpty() -> EmptyOrError(
                     message = error.toMessage(),
                     onRetry = viewModel::retry,
@@ -270,19 +272,6 @@ private fun TodoList(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LoadingState() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 2.dp,
-        )
     }
 }
 
