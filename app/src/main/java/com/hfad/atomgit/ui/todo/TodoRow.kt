@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,28 +26,13 @@ import com.hfad.atomgit.data.model.TodoKind
 import com.hfad.atomgit.ui.components.InboxLayout
 import com.hfad.atomgit.ui.components.M3RaisedCard
 import com.hfad.atomgit.ui.profile.Pressable
-import com.hfad.atomgit.ui.theme.AccentBlue
-import com.hfad.atomgit.ui.theme.AccentBlueBright
-import com.hfad.atomgit.ui.theme.AccentBlueContainer
-import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
+import com.hfad.atomgit.ui.theme.accentPalette
+import com.hfad.atomgit.ui.theme.dangerPalette
+import com.hfad.atomgit.ui.theme.mergedPalette
+import com.hfad.atomgit.ui.theme.successPalette
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-
-private val IssueGreen = Color(0xFF1A7F37)
-private val IssueGreenContainer = Color(0xFFDCFFE4)
-private val IssueGreenDark = Color(0xFF3FB950)
-private val IssueGreenContainerDark = Color(0xFF0D2818)
-private val PrPurple = Color(0xFF8250DF)
-private val PrPurpleContainer = Color(0xFFF0E7FF)
-private val PrPurpleDark = Color(0xFFD2A8FF)
-private val PrPurpleContainerDark = Color(0xFF2A1A4A)
-private val StatusOpenBg = Color(0xFFDCFFE4)
-private val StatusOpenFg = Color(0xFF1A7F37)
-private val StatusClosedBg = Color(0xFFFFEBE9)
-private val StatusClosedFg = Color(0xFFCF222E)
-private val StatusMergedBg = Color(0xFFF0E7FF)
-private val StatusMergedFg = Color(0xFF8250DF)
 
 @Composable
 fun TodoRow(
@@ -146,14 +130,9 @@ fun TodoRow(
 
 @Composable
 private fun KindBadge(kind: TodoKind) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (container, content) = when (kind) {
-        TodoKind.Issue ->
-            if (isDark) IssueGreenContainerDark to IssueGreenDark
-            else IssueGreenContainer to IssueGreen
-        TodoKind.PullRequest ->
-            if (isDark) PrPurpleContainerDark to PrPurpleDark
-            else PrPurpleContainer to PrPurple
+        TodoKind.Issue -> successPalette()
+        TodoKind.PullRequest -> mergedPalette()
     }
     Box(
         modifier = Modifier
@@ -174,8 +153,7 @@ private fun KindBadge(kind: TodoKind) {
 
 @Composable
 private fun StatusChip(text: String) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val (bg, fg) = statusColors(text, isDark)
+    val (bg, fg) = statusColors(text)
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
@@ -190,21 +168,14 @@ private fun StatusChip(text: String) {
     )
 }
 
-private fun statusColors(raw: String, isDark: Boolean): Pair<Color, Color> {
+@Composable
+private fun statusColors(raw: String): Pair<Color, Color> {
     val key = raw.trim().lowercase(Locale.US)
     return when {
-        key.contains("merge") || key == "merged" ->
-            if (isDark) PrPurpleContainerDark to PrPurpleDark
-            else StatusMergedBg to StatusMergedFg
-        key.contains("close") || key == "closed" ->
-            if (isDark) Color(0xFF3D1215) to Color(0xFFFF7B72)
-            else StatusClosedBg to StatusClosedFg
-        key.contains("open") || key == "opened" || key == "reopened" ->
-            if (isDark) IssueGreenContainerDark to IssueGreenDark
-            else StatusOpenBg to StatusOpenFg
-        else ->
-            if (isDark) AccentBlueContainerDark to AccentBlueBright
-            else AccentBlueContainer to AccentBlue
+        key.contains("merge") || key == "merged" -> mergedPalette()
+        key.contains("close") || key == "closed" -> dangerPalette()
+        key.contains("open") || key == "opened" || key == "reopened" -> successPalette()
+        else -> accentPalette()
     }
 }
 

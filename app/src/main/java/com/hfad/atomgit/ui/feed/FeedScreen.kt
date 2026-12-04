@@ -48,8 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,10 +69,10 @@ import com.hfad.atomgit.ui.components.SkeletonFeedRow
 import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.issue.formatIssueDisplayTime
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
-import com.hfad.atomgit.ui.theme.AccentBlue
-import com.hfad.atomgit.ui.theme.AccentBlueBright
-import com.hfad.atomgit.ui.theme.AccentBlueContainer
-import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
+import com.hfad.atomgit.ui.theme.accentPalette
+import com.hfad.atomgit.ui.theme.dangerPalette
+import com.hfad.atomgit.ui.theme.mergedPalette
+import com.hfad.atomgit.ui.theme.successPalette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -430,20 +428,11 @@ private fun FeedBranchLabel(branch: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun FeedActionLabel(action: String) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (background, foreground) = when (action.trim().lowercase(Locale.ROOT)) {
-        "open", "opened", "reopened", "created" ->
-            if (isDark) Color(0xFF0D2818) to Color(0xFF3FB950)
-            else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
-        "closed" ->
-            if (isDark) Color(0xFF3D1215) to Color(0xFFFF7B72)
-            else Color(0xFFFFEBE9) to Color(0xFFCF222E)
-        "merged" ->
-            if (isDark) Color(0xFF2A1A4A) to Color(0xFFD2A8FF)
-            else Color(0xFFF0E7FF) to Color(0xFF8250DF)
-        else ->
-            if (isDark) AccentBlueContainerDark to AccentBlueBright
-            else AccentBlueContainer to AccentBlue
+        "open", "opened", "reopened", "created" -> successPalette()
+        "closed" -> dangerPalette()
+        "merged" -> mergedPalette()
+        else -> accentPalette()
     }
     Text(
         text = action,

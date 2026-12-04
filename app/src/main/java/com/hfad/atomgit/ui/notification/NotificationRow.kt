@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -40,9 +39,7 @@ import com.hfad.atomgit.ui.theme.AccentBlue
 import com.hfad.atomgit.ui.theme.AccentBlueBright
 import com.hfad.atomgit.ui.theme.AccentBlueContainer
 import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
-
-private val IconPurple = Color(0xFF8250DF)
-private val IconPurpleDark = Color(0xFFD2A8FF)
+import com.hfad.atomgit.ui.theme.mergedPalette
 
 @Composable
 fun NotificationRow(
@@ -73,7 +70,6 @@ fun NotificationRow(
         ) {
             NotificationKindIcon(
                 target = thread.target,
-                isDark = isDark,
                 modifier = Modifier.padding(top = 2.dp),
             )
             Column(
@@ -145,10 +141,9 @@ fun NotificationRow(
 @Composable
 private fun NotificationKindIcon(
     target: NotificationTarget,
-    isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val tint = if (isDark) IconPurpleDark else IconPurple
+    val tint = mergedPalette().second
     when (target) {
         is NotificationTarget.PullRequest -> Icon(
             painter = painterResource(R.drawable.ic_repo_fork),

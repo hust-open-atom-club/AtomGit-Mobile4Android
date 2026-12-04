@@ -23,9 +23,9 @@ fun successPalette(): Pair<Color, Color> = if (isDarkPalette()) {
 @Composable
 @ReadOnlyComposable
 fun mergedPalette(): Pair<Color, Color> = if (isDarkPalette()) {
-    Color(0xFF3D2D5C) to Color(0xFFCEBCFD)
+    Color(0xFF2A1A4A) to Color(0xFFD2A8FF)
 } else {
-    Color(0xFFF3EEFF) to Color(0xFF8250DF)
+    Color(0xFFF0E7FF) to Color(0xFF8250DF)
 }
 
 /** 关闭 / 删除 / 失败 */

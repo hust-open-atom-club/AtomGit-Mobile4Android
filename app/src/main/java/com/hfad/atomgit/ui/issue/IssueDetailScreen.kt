@@ -90,14 +90,15 @@ import com.hfad.atomgit.ui.theme.AccentBlueBright
 import com.hfad.atomgit.ui.theme.AccentBlueContainer
 import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
 import com.hfad.atomgit.ui.theme.menuContainerColor
+import com.hfad.atomgit.ui.theme.accentPalette
+import com.hfad.atomgit.ui.theme.dangerPalette
+import com.hfad.atomgit.ui.theme.mergedPalette
+import com.hfad.atomgit.ui.theme.successPalette
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
-
-private val ClosedPurple = Color(0xFF8250DF)
-private val ClosedPurpleContainer = Color(0xFFF3EEFF)
 
 @Composable
 fun IssueDetailScreen(
@@ -488,23 +489,21 @@ private fun IssueStatusRow(issue: IssueDetail) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         issue.displayStateLabel()?.let { label ->
+            val closed = label.contains("关闭")
+            val (background, foreground) = if (closed) {
+                mergedPalette()
+            } else {
+                statusColors(label)
+            }
             StatusChip(
                 text = label,
-                icon = if (label.contains("关闭")) Icons.Outlined.CheckCircle else null,
-                background = if (label.contains("关闭")) {
-                    if (dark) Color(0xFF3D2D5C) else ClosedPurpleContainer
-                } else {
-                    statusColors(label, dark).first
-                },
-                foreground = if (label.contains("关闭")) {
-                    if (dark) Color(0xFFCEBCFD) else ClosedPurple
-                } else {
-                    statusColors(label, dark).second
-                },
+                icon = if (closed) Icons.Outlined.CheckCircle else null,
+                background = background,
+                foreground = foreground,
             )
         }
         issue.issueState?.takeIf { it.isNotBlank() }?.let { business ->
-            val (bg, fg) = statusColors(business, dark)
+            val (bg, fg) = statusColors(business)
             StatusChip(text = business, background = bg, foreground = fg)
         }
         issue.labels.forEach { label ->
@@ -801,7 +800,7 @@ private fun JourneyEventIcon(kind: IssueJourneyKind, dark: Boolean) {
         IssueJourneyKind.Closed -> Icons.Outlined.CheckCircle to Color.White
     }
     val background = when {
-        purpleClose -> ClosedPurple
+        purpleClose -> mergedPalette().second
         dark -> MaterialTheme.colorScheme.surface
         else -> Color.White
     }
@@ -1148,15 +1147,13 @@ private fun IssueDetail.displayStateLabel(): String? {
     }
 }
 
-private fun statusColors(raw: String, dark: Boolean): Pair<Color, Color> {
+@Composable
+private fun statusColors(raw: String): Pair<Color, Color> {
     val key = raw.trim().lowercase(Locale.US)
     return when {
-        key.contains("close") || key == "closed" || key.contains("已完成") ->
-            if (dark) Color(0xFF3D1215) to Color(0xFFFF7B72) else Color(0xFFFFEBE9) to Color(0xFFCF222E)
-        key.contains("open") || key == "opened" || key.contains("待办") ->
-            if (dark) Color(0xFF0D2818) to Color(0xFF3FB950) else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
-        else ->
-            if (dark) AccentBlueContainerDark to AccentBlueBright else AccentBlueContainer to AccentBlue
+        key.contains("close") || key == "closed" || key.contains("已完成") -> dangerPalette()
+        key.contains("open") || key == "opened" || key.contains("待办") -> successPalette()
+        else -> accentPalette()
     }
 }
 
