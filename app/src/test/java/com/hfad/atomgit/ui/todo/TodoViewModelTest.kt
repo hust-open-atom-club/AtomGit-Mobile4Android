@@ -10,6 +10,7 @@ import com.hfad.atomgit.data.remote.api.IssueState
 import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
+import com.hfad.atomgit.data.repository.TodoListRefresh
 import com.hfad.atomgit.data.repository.TodoRepository
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,7 +37,7 @@ class TodoViewModelTest {
     fun startLoadsAssignedIssuesFirstPage() = runTest {
         repository.enqueueAssigned(ok(issue(1), issue(2)))
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
 
         val state = viewModel.state.value
@@ -48,11 +49,25 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun staleMarkReloadsTheOpenSourceFromTheServer() = runTest {
+        repository.enqueueAssigned(ok(issue(1)))
+        val refresh = TodoListRefresh()
+        val viewModel = TodoViewModel(repository, accountSource, refresh)
+        viewModel.start()
+
+        repository.enqueueAssigned(ok(issue(4)))
+        refresh.markStale()
+
+        assertEquals(listOf(4), viewModel.state.value.items.map { it.number })
+        assertEquals(2, repository.calls.count { it is Call.Assigned })
+    }
+
+    @Test
     fun loadMoreAppendsAndDropsDuplicate() = runTest {
         repository.enqueueAssigned(ok(issue(1), issue(2)))
         repository.enqueueAssigned(ok(issue(2), issue(3)))
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.loadMore()
 
@@ -65,7 +80,7 @@ class TodoViewModelTest {
         repository.enqueueAssigned(ok(issue(1)))
         repository.enqueueAssigned(ok())
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.loadMore()
 
@@ -79,7 +94,7 @@ class TodoViewModelTest {
         repository.enqueueAssigned(ok(issue(1)))
         repository.enqueueAssigned(ApiResult.Failure(ApiError.Network))
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.loadMore()
 
@@ -94,7 +109,7 @@ class TodoViewModelTest {
         repository.enqueueAssigned(ApiResult.Failure(ApiError.Network))
         repository.enqueueAssigned(ok(issue(1)))
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.retry()
 
@@ -115,7 +130,7 @@ class TodoViewModelTest {
             ),
         )
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.selectSource(TodoSource.NeedMyApprove)
 
@@ -132,7 +147,7 @@ class TodoViewModelTest {
         repository.enqueueAssigned(ok(issue(1)))
         repository.enqueueCreatedIssues(ok(issue(9)))
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.selectGroup(TodoGroup.Following)
 
@@ -162,7 +177,7 @@ class TodoViewModelTest {
             ),
         )
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.selectSource(TodoSource.NeedMyApprove)
 
@@ -190,7 +205,7 @@ class TodoViewModelTest {
             ),
         )
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.selectSource(TodoSource.NeedMyReview)
 
@@ -217,7 +232,7 @@ class TodoViewModelTest {
             ),
         )
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
         viewModel.selectSource(TodoSource.NeedMyApprove)
 
@@ -234,10 +249,20 @@ class TodoViewModelTest {
             ApiResult.Success(PagedItems(items = listOf(issue(1)), totalCount = 42, totalPage = 3)),
         )
 
-        val viewModel = TodoViewModel(repository, accountSource)
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
         viewModel.start()
 
         assertEquals(42L, viewModel.state.value.totalCount)
+    }
+
+    @Test
+    fun pullWithoutRepoPathStillResolvesOwnerFromHtmlUrl() {
+        val item = pull(number = 8).copy(
+            repoPath = null,
+            htmlUrl = "https://atomgit.com/acme/demo/pulls/8",
+        )
+
+        assertEquals("acme" to "demo", item.ownerAndRepo())
     }
 
     @Test

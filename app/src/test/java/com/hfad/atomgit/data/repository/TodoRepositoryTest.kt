@@ -207,6 +207,57 @@ class TodoRepositoryTest {
     }
 
     @Test
+    fun listNeedMyApprovePulls_readsTargetRepoFromBaseWhenRepositoryIsMissing() = runTest {
+        fixture.server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    [{
+                      "number": 8,
+                      "title": "pr",
+                      "state": "open",
+                      "html_url": "https://atomgit.com/acme/demo/pulls/8",
+                      "base": {
+                        "ref": "main",
+                        "repo": {
+                          "path": "demo",
+                          "namespace": { "path": "acme" }
+                        }
+                      }
+                    }]
+                    """.trimIndent(),
+                ),
+        )
+
+        val item = repository.listNeedMyApprovePulls(PullState.Open, page = 1, perPage = 10)
+            .valueOrFail()
+            .items
+            .single()
+
+        assertEquals("acme/demo", item.repoPath)
+        assertEquals(TodoKind.PullRequest, item.kind)
+    }
+
+    @Test
+    fun listNeedMyApprovePulls_readsOwnerRepoFromHtmlUrl() = runTest {
+        fixture.server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """[{"number":9,"title":"pr","state":"open","html_url":"https://atomgit.com/acme/demo/pulls/9"}]""",
+                ),
+        )
+
+        val item = repository.listNeedMyApprovePulls(PullState.Open, page = 1, perPage = 10)
+            .valueOrFail()
+            .items
+            .single()
+
+        assertEquals("acme/demo", item.repoPath)
+    }
+
+    @Test
     fun listNeedMyReviewPulls_andCreatedByMe_useDistinctScopes() = runTest {
         fixture.server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
         repository.listNeedMyReviewPulls(PullState.Open, page = 1, perPage = 5).valueOrFail()

@@ -16,6 +16,8 @@ data class PullRequestDto(
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("merged_at") val mergedAt: String? = null,
     val mergeable: Boolean? = null,
+    /** 服务端合并门禁。某一项为 false 就是这次不能合并的原因，和审查人列表不是一回事。 */
+    @SerialName("mergeable_state") val mergeableState: PullMergeableStateDto? = null,
     val user: ActorDto? = null,
     val head: PullRefDto? = null,
     val base: PullRefDto? = null,
@@ -27,10 +29,26 @@ data class PullRequestDto(
 )
 
 @Serializable
+data class PullMergeableStateDto(
+    @SerialName("conflict_passed") val conflictPassed: Boolean? = null,
+    @SerialName("approval_reviewers_required_passed") val reviewersPassed: Boolean? = null,
+    @SerialName("approval_approvers_required_passed") val approversPassed: Boolean? = null,
+    @SerialName("approval_testers_required_passed") val testersPassed: Boolean? = null,
+    @SerialName("ci_state_passed") val ciPassed: Boolean? = null,
+    @SerialName("resolve_discussion_passed") val discussionsPassed: Boolean? = null,
+    @SerialName("merge_by_self_passed") val mergeBySelfPassed: Boolean? = null,
+    @SerialName("branch_missing_passed") val branchPassed: Boolean? = null,
+    @SerialName("work_in_progress_passed") val draftPassed: Boolean? = null,
+    @SerialName("non_ff_passed") val nonFfPassed: Boolean? = null,
+)
+
+@Serializable
 data class PullRefDto(
     val label: String? = null,
     val ref: String? = null,
     val sha: String? = null,
+    /** 目标仓库在 `base.repo`，分叉来源在 `head.repo`。PR 编号属于目标仓库。 */
+    val repo: RepoDto? = null,
 )
 
 @Serializable
@@ -70,6 +88,12 @@ data class PullFileDto(
 @Serializable
 data class PullPatchDto(
     val diff: String? = null,
+    @SerialName("old_path") val oldPath: String? = null,
+    @SerialName("new_path") val newPath: String? = null,
+    @SerialName("too_large") val tooLarge: Boolean? = null,
+    @SerialName("new_file") val newFile: Boolean? = null,
+    @SerialName("renamed_file") val renamedFile: Boolean? = null,
+    @SerialName("deleted_file") val deletedFile: Boolean? = null,
 )
 
 /**
@@ -126,3 +150,25 @@ data class ApprovePullRequestBody(
         fun approve(): ApprovePullRequestBody = ApprovePullRequestBody(action = "approve")
     }
 }
+
+/** 关闭 PR。没有删除 PR 的接口，关闭后记录仍在，只是不再处于打开状态。 */
+@Serializable
+data class UpdatePullRequestBody(
+    val state: String,
+)
+
+@Serializable
+data class MergePullRequestBody(
+    @SerialName("merge_method") val mergeMethod: String,
+)
+
+/**
+ * 合并响应。`merged == true` 只说明这次调用声称成功，详情状态仍要回读 PR。
+ * 405 的响应体也是这个形状。
+ */
+@Serializable
+data class MergePullResultDto(
+    val sha: String? = null,
+    val merged: Boolean? = null,
+    val message: String? = null,
+)

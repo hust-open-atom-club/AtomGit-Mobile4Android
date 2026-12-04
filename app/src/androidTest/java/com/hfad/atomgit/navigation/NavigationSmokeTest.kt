@@ -15,6 +15,7 @@ import com.hfad.atomgit.data.model.TodoItem
 import com.hfad.atomgit.data.remote.api.IssueState
 import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.remote.error.ApiResult
+import com.hfad.atomgit.data.repository.TodoListRefresh
 import com.hfad.atomgit.data.repository.TodoRepository
 import com.hfad.atomgit.data.repository.FeedRepository
 import com.hfad.atomgit.data.session.CurrentAccountSource
@@ -77,6 +78,7 @@ class NavigationSmokeTest {
             accountSource = CurrentAccountSource().apply {
                 set(id = "acct-1", login = "alice")
             },
+            listRefresh = TodoListRefresh(),
         )
 
         composeRule.setContent {
