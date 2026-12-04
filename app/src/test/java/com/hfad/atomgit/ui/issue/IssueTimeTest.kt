@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.TimeZone
 
 class IssueTimeTest {
 
@@ -20,10 +21,16 @@ class IssueTimeTest {
 
     @Test
     fun formatIssueDisplayTime_parsesNumericOffset() {
-        val label = formatIssueDisplayTime("2026-12-04T00:55:16+08:00", 1_764_800_000_000L)
-        assertNotNull(label)
-        assertFalse(label!!.contains("T"))
-        assertTrue(label.contains("2026-12-04"))
+        val previous = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            val label = formatIssueDisplayTime("2026-12-04T00:55:16+08:00", 1_764_800_000_000L)
+            assertNotNull(label)
+            assertTrue(label!!.startsWith("2026-12-03 16:55"))
+            assertFalse(label.contains("T"))
+        } finally {
+            TimeZone.setDefault(previous)
+        }
     }
 
     @Test
