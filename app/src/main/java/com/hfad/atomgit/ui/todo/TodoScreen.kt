@@ -48,6 +48,7 @@ import com.hfad.atomgit.data.repository.mapping.ownerRepoFromPageUrl
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.InboxLayout
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 
 @Composable
 fun TodoScreen(
@@ -69,7 +70,7 @@ fun TodoScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surfaceContainerLow)
+            .background(pageBackgroundColor)
             .testTag("screen-todo"),
     ) {
         Surface(

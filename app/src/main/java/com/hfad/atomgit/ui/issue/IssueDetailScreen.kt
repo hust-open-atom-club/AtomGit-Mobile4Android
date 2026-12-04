@@ -83,6 +83,7 @@ import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.M3CardPadding
 import com.hfad.atomgit.ui.components.M3LowCard
 import com.hfad.atomgit.ui.components.M3RaisedCard
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.data.repository.mapping.parseNotificationTime
 import com.hfad.atomgit.ui.theme.AccentBlue
 import com.hfad.atomgit.ui.theme.AccentBlueBright
@@ -191,7 +192,7 @@ internal fun IssueDetailContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(pageBackgroundColor)
             .testTag("screen-issue-detail"),
     ) {
         IssueTopBar(

@@ -15,11 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,9 +33,11 @@ import com.hfad.atomgit.data.model.FollowKind
 import com.hfad.atomgit.data.model.ProfileCounts
 import com.hfad.atomgit.data.model.UserProfile
 import com.hfad.atomgit.data.remote.error.ApiError
+import com.hfad.atomgit.ui.components.AtomPanel
 import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CenteredLoading
 import com.hfad.atomgit.ui.components.CenteredMessage
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.ui.profile.MenuGlyph
 import com.hfad.atomgit.ui.profile.OrgGlyph
 import com.hfad.atomgit.ui.profile.ProfileHeader
@@ -59,7 +58,7 @@ fun UserProfileScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(pageBackgroundColor)
             .testTag("screen-user-profile"),
     ) {
         AtomTopBar(onBack = onBack)
@@ -72,7 +71,7 @@ fun UserProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
-                    Panel(elevated = false) {
+                    AtomPanel(elevation = 0.dp) {
                         ProfileHeader(
                             displayName = profile.name ?: profile.login,
                             login = profile.login,
@@ -90,7 +89,7 @@ fun UserProfileScreen(
                     }
                 }
                 item {
-                    Panel {
+                    AtomPanel {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             ProfileFacts(profile)
                             ProfileMenu(counts = state.counts)
@@ -195,20 +194,6 @@ private fun String.asBrowserUrl(): String =
     } else {
         "https://$this"
     }
-
-@Composable
-private fun Panel(
-    elevated: Boolean = true,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = if (elevated) 2.dp else 0.dp,
-        tonalElevation = 0.dp,
-        content = content,
-    )
-}
 
 private fun ApiError.orEmptyMessage(): String = when (this) {
     ApiError.NotFound -> "用户不存在"

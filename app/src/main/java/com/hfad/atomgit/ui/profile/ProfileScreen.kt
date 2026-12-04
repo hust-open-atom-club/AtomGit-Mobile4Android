@@ -11,16 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -35,8 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.FollowKind
+import com.hfad.atomgit.ui.components.AtomPanel
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 
 /**
  * 我的入口
@@ -54,7 +53,6 @@ fun ProfileScreen(
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val counts by viewModel.counts.collectAsStateWithLifecycle()
     val displayName = session?.name?.takeIf { it.isNotBlank() } ?: session?.login ?: "未登录"
-    val pageBackground = MaterialTheme.colorScheme.surfaceVariant
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -66,7 +64,7 @@ fun ProfileScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(pageBackground)
+            .background(pageBackgroundColor)
             .testTag("screen-profile"),
     ) {
         AtomTopBar(title = "我的") {
@@ -102,7 +100,7 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item {
-                        ProfilePanel {
+                        AtomPanel {
                             ProfileHeader(
                                 displayName = displayName,
                                 login = session?.login.orEmpty(),
@@ -124,7 +122,7 @@ fun ProfileScreen(
                         }
                     }
                     item {
-                        ProfilePanel {
+                        AtomPanel {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 ProfileMenuRow(
                                     iconBackground = Color(0xFF2F363D),
@@ -165,21 +163,5 @@ fun ProfileScreen(
                     .padding(16.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun ProfilePanel(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(0.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
-        tonalElevation = 0.dp,
-    ) {
-        content()
     }
 }

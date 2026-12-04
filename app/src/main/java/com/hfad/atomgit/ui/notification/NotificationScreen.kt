@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -64,7 +63,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -78,8 +76,8 @@ import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.InboxLayout
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import kotlin.math.absoluteValue
-import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
@@ -147,7 +145,7 @@ fun NotificationInbox(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surfaceContainerLow)
+            .background(pageBackgroundColor)
             .testTag("screen-notification"),
     ) {
         Surface(color = colors.surface) {
@@ -537,7 +535,6 @@ private val SwipeCheckEnd = Color(0xFF2E7D32)
 private val SwipeUnreadStart = Color(0xFFC5CAE9)
 private val SwipeUnreadEnd = Color(0xFF3949AB)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableNotificationRow(
     thread: NotificationThread,

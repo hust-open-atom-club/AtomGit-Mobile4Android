@@ -56,6 +56,7 @@ import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
 
 @Composable
@@ -95,7 +96,7 @@ fun ProfileReposScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(pageBackgroundColor)
             .testTag("screen-profile-repos"),
     ) {
         val onLeadingClick: () -> Unit = {
