@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -118,10 +117,9 @@ fun FeedScreen(
     }
     Box(modifier.fillMaxSize()) {
         scrollStates.SaveableStateProvider(state.project?.key ?: state.source.name) {
-            val sourceListState = if (state.source == FeedSource.Mine) listState else rememberLazyListState()
             FeedContent(
                 state = state,
-                listState = sourceListState,
+                listState = listState,
                 onSelectSource = viewModel::selectSource,
                 onChooseProject = { choosingProject = true },
                 onClearProject = viewModel::clearProject,
@@ -171,6 +169,11 @@ fun FeedContent(
     val now = remember(feed.syncedAt) { System.currentTimeMillis() }
     var savedIndex by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemIndex) }
     var savedOffset by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemScrollOffset) }
+    LaunchedEffect(state.source, state.project) {
+        savedIndex = 0
+        savedOffset = 0
+        listState.scrollToItem(0)
+    }
     LaunchedEffect(listState, feed.loaded, feed.isRestoring) {
         if (!feed.loaded || feed.isRestoring) return@LaunchedEffect
         listState.scrollToItem(savedIndex, savedOffset)
