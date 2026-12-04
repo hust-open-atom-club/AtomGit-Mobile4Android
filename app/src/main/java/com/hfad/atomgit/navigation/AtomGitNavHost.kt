@@ -38,9 +38,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
@@ -68,6 +70,7 @@ import com.hfad.atomgit.ui.repo.RepoDetailScreen
 import com.hfad.atomgit.ui.settings.SettingsScreen
 import com.hfad.atomgit.ui.todo.TodoScreen
 import com.hfad.atomgit.ui.user.UserProfileScreen
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val NavMotionMillis = 250
 private const val BottomBarMotionMillis = 200
@@ -84,10 +87,15 @@ fun AtomGitNavHost(
     val listStates = rememberTabListStates()
 
     val currentEntry = navState.currentStack.lastOrNull()
-    val bottomBarEnabled = currentEntry !is RepoDetailRoute &&
-        currentEntry !is CodeViewerRoute &&
-        currentEntry !is IssueDetailRoute &&
-        currentEntry !is PullDetailRoute
+
+    var settledEntry by remember { mutableStateOf(currentEntry) }
+    LaunchedEffect(currentEntry) {
+        if (settledEntry == currentEntry) return@LaunchedEffect
+        val enteringDetail = settledEntry.showBottomBar() && !currentEntry.showBottomBar()
+        if (!enteringDetail) delay(NavMotionMillis.toLong().milliseconds)
+        settledEntry = currentEntry
+    }
+    val bottomBarEnabled = settledEntry.showBottomBar()
     val atTabRoot = currentEntry is FeedRoute ||
         currentEntry is TodoRoute ||
         currentEntry is NotificationRoute ||
@@ -140,6 +148,11 @@ fun AtomGitNavHost(
         animationSpec = tween(BottomBarMotionMillis),
         label = "bottom-bar",
     )
+    val barSpace by animateFloatAsState(
+        targetValue = if (bottomBarEnabled) 1f else 0f,
+        animationSpec = tween(BottomBarMotionMillis),
+        label = "bottom-bar-space",
+    )
 
     Scaffold(modifier = modifier) { innerPadding ->
         val barHeight = if (barHeightPx > 0) {
@@ -157,11 +170,8 @@ fun AtomGitNavHost(
                             start = innerPadding.calculateStartPadding(layoutDirection),
                             top = innerPadding.calculateTopPadding(),
                             end = innerPadding.calculateEndPadding(layoutDirection),
-                            bottom = if (bottomBarEnabled) {
-                                barHeight * (1f - barProgress)
-                            } else {
-                                innerPadding.calculateBottomPadding()
-                            },
+                            bottom = innerPadding.calculateBottomPadding() * (1f - barSpace) +
+                                barHeight * (1f - barProgress) * barSpace,
                         ),
                     )
                     .clipToBounds(),
@@ -337,11 +347,14 @@ fun AtomGitNavHost(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .alpha(1f - barProgress)
+                        .alpha((1f - barProgress) * barSpace)
                         .offset {
                             IntOffset(
                                 x = 0,
-                                y = with(density) { (barHeight * barProgress).roundToPx() },
+                                y = with(density) {
+                                    (barHeight * barProgress + barHeight * (1f - barSpace))
+                                        .roundToPx()
+                                },
                             )
                         },
                 ) {
@@ -422,3 +435,9 @@ private fun rememberTabListStates(): Map<TopLevelTab, LazyListState> {
         )
     }
 }
+
+/** ��·���Ƿ��ɵ������У�����ҳ�Լ�ռ������ҳ�����ʾ������ */
+private fun NavKey?.showBottomBar(): Boolean = this !is RepoDetailRoute &&
+    this !is CodeViewerRoute &&
+    this !is IssueDetailRoute &&
+    this !is PullDetailRoute
