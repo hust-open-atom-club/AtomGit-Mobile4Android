@@ -77,7 +77,7 @@ import com.hfad.atomgit.data.model.NotificationTarget
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.InboxLayout
-import com.hfad.atomgit.ui.components.InboxScreenTitleBar
+import com.hfad.atomgit.ui.components.AtomTopBar
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -152,7 +152,7 @@ fun NotificationInbox(
     ) {
         Surface(color = colors.surface) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                InboxScreenTitleBar(title = "通知") {
+                AtomTopBar(title = "通知") {
                     Box {
                         var menuExpanded by remember { mutableStateOf(false) }
                         IconButton(onClick = { menuExpanded = true }) {

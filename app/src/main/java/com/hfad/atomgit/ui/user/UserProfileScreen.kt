@@ -3,7 +3,6 @@ package com.hfad.atomgit.ui.user
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,11 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,7 +23,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -40,6 +36,7 @@ import com.hfad.atomgit.data.model.FollowKind
 import com.hfad.atomgit.data.model.ProfileCounts
 import com.hfad.atomgit.data.model.UserProfile
 import com.hfad.atomgit.data.remote.error.ApiError
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CenteredLoading
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.profile.MenuGlyph
@@ -65,25 +62,7 @@ fun UserProfileScreen(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .testTag("screen-user-profile"),
     ) {
-        // 顶栏和下面的头部面板同色、无阴影，连成一整块白色
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp,
-        ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.align(Alignment.CenterStart),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "返回",
-                    )
-                }
-            }
-        }
+        AtomTopBar(onBack = onBack)
         val profile = state.profile
         val error = state.error
         when {

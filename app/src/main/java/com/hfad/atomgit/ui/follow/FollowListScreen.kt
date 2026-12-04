@@ -10,10 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -33,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.FollowKind
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
 
@@ -56,24 +53,7 @@ fun FollowListScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag("screen-follow"),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.align(Alignment.CenterStart),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "返回",
-                )
-            }
-            Text(
-                text = "粉丝与关注",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(vertical = 12.dp),
-            )
-        }
+        AtomTopBar(title = "粉丝与关注", onBack = onBack)
         PrimaryTabRow(selectedTabIndex = state.kind.ordinal) {
             FollowKind.entries.forEach { tab ->
                 Tab(

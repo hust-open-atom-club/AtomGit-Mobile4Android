@@ -47,7 +47,7 @@ import com.hfad.atomgit.data.model.TodoKind
 import com.hfad.atomgit.data.repository.mapping.ownerRepoFromPageUrl
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.InboxLayout
-import com.hfad.atomgit.ui.components.InboxScreenTitleBar
+import com.hfad.atomgit.ui.components.AtomTopBar
 
 @Composable
 fun TodoScreen(
@@ -78,7 +78,7 @@ fun TodoScreen(
             tonalElevation = 0.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                InboxScreenTitleBar(title = "待办") {
+                AtomTopBar(title = "待办") {
                     CountPill(label = state.countLabel())
                 }
 

@@ -36,7 +36,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.FollowKind
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
-import com.hfad.atomgit.ui.components.InboxScreenTitleBar
+import com.hfad.atomgit.ui.components.AtomTopBar
 
 /**
  * 我的入口
@@ -69,18 +69,12 @@ fun ProfileScreen(
             .background(pageBackground)
             .testTag("screen-profile"),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp,
-        ) {
-            InboxScreenTitleBar(title = "我的") {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "设置",
-                    )
-                }
+        AtomTopBar(title = "我的") {
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = "设置",
+                )
             }
         }
         Box(

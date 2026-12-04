@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
@@ -54,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.RepoVisibility
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
 import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
@@ -98,61 +98,48 @@ fun ProfileReposScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag("screen-profile-repos"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = {
-                    if (searching) {
-                        viewModel.onQueryChange("")
-                        searching = false
-                        keyboard?.hide()
-                    } else {
-                        onBack()
-                    }
+        val onLeadingClick: () -> Unit = {
+            if (searching) {
+                viewModel.onQueryChange("")
+                searching = false
+                keyboard?.hide()
+            } else {
+                onBack()
+            }
+        }
+        if (searching) {
+            AtomTopBar(
+                onBack = onLeadingClick,
+                titleContent = {
+                    TextField(
+                        value = state.query,
+                        onValueChange = viewModel::onQueryChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester)
+                            .testTag("repos-search"),
+                        placeholder = { Text("搜索项目") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                    )
                 },
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = if (searching) "退出搜索" else "返回",
-                )
-            }
-            if (searching) {
-                TextField(
-                    value = state.query,
-                    onValueChange = viewModel::onQueryChange,
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester)
-                        .testTag("repos-search"),
-                    placeholder = { Text("搜索项目") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                )
                 IconButton(onClick = { viewModel.onQueryChange("") }) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = "清空",
                     )
                 }
-            } else {
-                Text(
-                    text = "项目",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 4.dp),
-                )
+            }
+        } else {
+            AtomTopBar(title = "项目", onBack = onLeadingClick) {
                 IconButton(
                     onClick = { searching = true },
                     modifier = Modifier.testTag("repos-search-open"),

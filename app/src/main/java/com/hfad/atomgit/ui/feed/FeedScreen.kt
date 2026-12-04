@@ -66,7 +66,7 @@ import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.CenteredMessage
-import com.hfad.atomgit.ui.components.InboxScreenTitleBar
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.LoadMoreFooter
 import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.issue.formatIssueDisplayTime
@@ -185,7 +185,7 @@ fun FeedContent(
             .background(colors.surface)
             .testTag("screen-feed"),
     ) {
-        InboxScreenTitleBar(title = "动态")
+        AtomTopBar(title = "动态")
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PrimaryTabRow(
                 selectedTabIndex = state.source.ordinal,

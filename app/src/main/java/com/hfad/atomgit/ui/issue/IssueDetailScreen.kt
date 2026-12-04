@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Create
@@ -41,8 +40,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +78,7 @@ import com.hfad.atomgit.data.model.IssueDetail
 import com.hfad.atomgit.data.model.IssueLabel
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.navigation.IssueDetailRoute
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.M3CardPadding
 import com.hfad.atomgit.ui.components.M3LowCard
@@ -386,7 +384,6 @@ internal fun IssueDetailContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IssueTopBar(
     menuExpanded: Boolean,
@@ -398,44 +395,33 @@ private fun IssueTopBar(
     onOpenWeb: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    TopAppBar(
-        title = {},
-        navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("issue-detail-back")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+    AtomTopBar(onBack = onBack, backTestTag = "issue-detail-back") {
+        IconButton(onClick = onShare) {
+            Icon(Icons.Outlined.Share, contentDescription = "分享")
+        }
+        Box {
+            IconButton(onClick = onMenuToggle) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
             }
-        },
-        actions = {
-            IconButton(onClick = onShare) {
-                Icon(Icons.Outlined.Share, contentDescription = "分享")
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = onDismissMenu,
+                containerColor = colors.surfaceContainerHigh,
+            ) {
+                DropdownMenuItem(
+                    text = { Text("刷新") },
+                    onClick = {
+                        onDismissMenu()
+                        onRefresh()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("在网页打开") },
+                    onClick = onOpenWeb,
+                )
             }
-            Box {
-                IconButton(onClick = onMenuToggle) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = onDismissMenu,
-                    containerColor = colors.surfaceContainerHigh,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("刷新") },
-                        onClick = {
-                            onDismissMenu()
-                            onRefresh()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("在网页打开") },
-                        onClick = onOpenWeb,
-                    )
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = colors.surface,
-        ),
-    )
+        }
+    }
 }
 
 @Composable
