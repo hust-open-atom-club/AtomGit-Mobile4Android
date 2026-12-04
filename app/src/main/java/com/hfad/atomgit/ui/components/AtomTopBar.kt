@@ -39,6 +39,7 @@ fun AtomTopBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {

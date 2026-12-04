@@ -94,6 +94,7 @@ import com.hfad.atomgit.ui.theme.AccentBlue
 import com.hfad.atomgit.ui.theme.accentPalette
 import com.hfad.atomgit.ui.theme.dangerPalette
 import com.hfad.atomgit.ui.theme.mergedPalette
+import com.hfad.atomgit.ui.theme.menuContainerColor
 import com.hfad.atomgit.ui.theme.successPalette
 
 private const val MaxPreviewLines = 80
@@ -459,7 +460,11 @@ private fun PullTopBar(
                 IconButton(onClick = onMenuToggle) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
                 }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = onDismissMenu) {
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = onDismissMenu,
+                    containerColor = menuContainerColor,
+                ) {
                     DropdownMenuItem(text = { Text("刷新") }, onClick = onRefresh)
                     DropdownMenuItem(text = { Text("在网页打开") }, onClick = onOpenWeb)
                     if (canClose) {
