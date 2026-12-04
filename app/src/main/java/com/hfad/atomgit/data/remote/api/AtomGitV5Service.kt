@@ -12,10 +12,13 @@ import com.hfad.atomgit.data.remote.dto.IssueDto
 import com.hfad.atomgit.data.remote.dto.NotificationsResponseDto
 import com.hfad.atomgit.data.remote.dto.OrgDto
 import com.hfad.atomgit.data.remote.dto.OrgMembershipDto
+import com.hfad.atomgit.data.remote.dto.MergePullRequestBody
+import com.hfad.atomgit.data.remote.dto.MergePullResultDto
 import com.hfad.atomgit.data.remote.dto.PullCommentDto
 import com.hfad.atomgit.data.remote.dto.PullFileDto
 import com.hfad.atomgit.data.remote.dto.PullFilesJsonDto
 import com.hfad.atomgit.data.remote.dto.PullRequestDto
+import com.hfad.atomgit.data.remote.dto.UpdatePullRequestBody
 import com.hfad.atomgit.data.remote.dto.RepoDto
 import com.hfad.atomgit.data.remote.dto.RepoEventsResponseDto
 import com.hfad.atomgit.data.remote.dto.TagDto
@@ -25,6 +28,7 @@ import com.hfad.atomgit.data.remote.dto.UserSummaryDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -195,6 +199,20 @@ interface AtomGitV5Service {
         @Path("number") number: Int,
     ): PullFilesJsonDto
 
+    /**
+     * 只取普通评论。`comment_type=pr_comment` 与 [createPullComment] 只传 body 的写法一致；
+     * 行内评论是扩展，不从这里进入。
+     */
+    @GET("repos/{owner}/{repo}/pulls/{number}/comments")
+    suspend fun listPullComments(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("number") number: Int,
+        @Query("page") page: Int,
+        @Query("per_page") perPage: Int,
+        @Query("comment_type") commentType: String,
+    ): List<PullCommentDto>
+
     /** 只传 `body` 为普通 `pr_comment`；带 path/position/commit_id 会变成行内评论（扩展）。 */
     @POST("repos/{owner}/{repo}/pulls/{number}/comments")
     suspend fun createPullComment(
@@ -215,6 +233,29 @@ interface AtomGitV5Service {
         @Path("number") number: Int,
         @Body body: ApprovePullRequestBody = ApprovePullRequestBody.approve(),
     ): Response<Unit>
+
+    /**
+     * 关闭 PR。响应体里的 state 不能单独当成已关闭，调用方要再读一次 PR。
+     */
+    @PATCH("repos/{owner}/{repo}/pulls/{number}")
+    suspend fun updatePullRequest(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("number") number: Int,
+        @Body body: UpdatePullRequestBody,
+    ): PullRequestDto
+
+    /**
+     * 合并。2xx 且 `merged=true` 仍可能和详情不一致；405 表示这次不能合并。
+     * 不传 `force_merge`。
+     */
+    @PUT("repos/{owner}/{repo}/pulls/{number}/merge")
+    suspend fun mergePullRequest(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("number") number: Int,
+        @Body body: MergePullRequestBody,
+    ): Response<MergePullResultDto>
 
     // endregion
 

@@ -1,6 +1,7 @@
 package com.hfad.atomgit.ui.issue
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +16,14 @@ class IssueTimeTest {
         assertNotNull(label)
         assertTrue(label!!.contains("2025-11-20"))
         assertTrue(label.contains("（"))
+    }
+
+    @Test
+    fun formatIssueDisplayTime_parsesNumericOffset() {
+        val label = formatIssueDisplayTime("2026-12-04T00:55:16+08:00", 1_764_800_000_000L)
+        assertNotNull(label)
+        assertFalse(label!!.contains("T"))
+        assertTrue(label.contains("2026-12-04"))
     }
 
     @Test

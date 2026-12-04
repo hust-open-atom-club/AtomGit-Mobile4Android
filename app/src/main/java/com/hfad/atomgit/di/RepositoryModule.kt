@@ -2,6 +2,7 @@ package com.hfad.atomgit.di
 
 import com.hfad.atomgit.data.repository.DefaultFeedRepository
 import com.hfad.atomgit.data.repository.DefaultIssueRepository
+import com.hfad.atomgit.data.repository.DefaultPullRepository
 import com.hfad.atomgit.data.repository.DefaultNotificationRepository
 import com.hfad.atomgit.data.repository.DefaultFollowRepository
 import com.hfad.atomgit.data.repository.DefaultRepoContentRepository
@@ -11,6 +12,7 @@ import com.hfad.atomgit.data.repository.DefaultTodoRepository
 import com.hfad.atomgit.data.repository.DefaultUserProfileRepository
 import com.hfad.atomgit.data.repository.FeedRepository
 import com.hfad.atomgit.data.repository.IssueRepository
+import com.hfad.atomgit.data.repository.PullRepository
 import com.hfad.atomgit.data.repository.NotificationRepository
 import com.hfad.atomgit.data.repository.FollowRepository
 import com.hfad.atomgit.data.repository.RepoContentRepository
@@ -49,6 +51,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindIssueRepository(impl: DefaultIssueRepository): IssueRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPullRepository(impl: DefaultPullRepository): PullRepository
 
     @Binds
     @Singleton

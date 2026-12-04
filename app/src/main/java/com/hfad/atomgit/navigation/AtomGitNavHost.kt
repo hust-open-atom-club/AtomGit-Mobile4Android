@@ -66,7 +66,11 @@ fun AtomGitNavHost(
         modifier = modifier,
         bottomBar = {
             val current = navState.currentStack.lastOrNull()
-            if (current !is RepoDetailRoute && current !is CodeViewerRoute && current !is IssueDetailRoute) {
+            if (current !is RepoDetailRoute &&
+                current !is CodeViewerRoute &&
+                current !is IssueDetailRoute &&
+                current !is PullDetailRoute
+            ) {
                 AtomGitBottomBar(
                     selected = navState.selectedTab,
                     onSelect = navState::select,

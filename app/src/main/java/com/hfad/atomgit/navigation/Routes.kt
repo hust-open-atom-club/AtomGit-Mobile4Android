@@ -61,7 +61,7 @@ data class IssueDetailRoute(
     val commentId: Long? = null,
 ) : Route
 
-/** 共用 PR 详情路由（阶段 1 仅占位入口） */
+/** 共用 PR 详情路由。 */
 @Serializable
 data class PullDetailRoute(
     val owner: String,

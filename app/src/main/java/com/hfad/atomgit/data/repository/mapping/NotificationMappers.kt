@@ -12,11 +12,18 @@ private val PullNumber = Regex("""/(?:pulls|pull|merge_requests)/(\d+)(?:[/?#]|$
 
 internal fun parseNotificationTime(raw: String?): Long? {
     if (raw.isNullOrBlank()) return null
-    val normalized = raw.trim()
-        .replace(Regex("\\.\\d+"), "")
-        .let { if (it.endsWith("Z", ignoreCase = true)) it else "${it}Z" }
+    val trimmed = raw.trim().replace(Regex("\\.\\d+"), "")
+    val offset = Regex("[+-]\\d{2}:?\\d{2}$")
+    val (normalized, pattern) = when {
+        trimmed.endsWith("Z", ignoreCase = true) -> trimmed to "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        offset.containsMatchIn(trimmed) -> {
+            val colon = trimmed.contains(Regex("[+-]\\d{2}:\\d{2}$"))
+            trimmed to if (colon) "yyyy-MM-dd'T'HH:mm:ssXXX" else "yyyy-MM-dd'T'HH:mm:ssZ"
+        }
+        else -> "${trimmed}Z" to "yyyy-MM-dd'T'HH:mm:ss'Z'"
+    }
     return try {
-        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+        val parser = SimpleDateFormat(pattern, Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
             isLenient = false
         }

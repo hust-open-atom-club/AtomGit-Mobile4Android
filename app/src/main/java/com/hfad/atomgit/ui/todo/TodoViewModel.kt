@@ -7,6 +7,7 @@ import com.hfad.atomgit.data.model.TodoPage
 import com.hfad.atomgit.data.remote.api.IssueState
 import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.remote.error.ApiResult
+import com.hfad.atomgit.data.repository.TodoListRefresh
 import com.hfad.atomgit.data.repository.TodoRepository
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,6 +24,7 @@ private const val PerPage = 30
 class TodoViewModel @Inject constructor(
     private val repository: TodoRepository,
     private val accountSource: CurrentAccountSource,
+    private val listRefresh: TodoListRefresh,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TodoUiState())
@@ -31,6 +33,19 @@ class TodoViewModel @Inject constructor(
     private val caches = mutableMapOf<TodoSource, TodoSourceCache>()
     private var job: Job? = null
     private var started = false
+    private var seenRefresh = listRefresh.epoch.value
+
+    init {
+        viewModelScope.launch {
+            listRefresh.epoch.collect { epoch ->
+                if (epoch == seenRefresh) return@collect
+                seenRefresh = epoch
+                if (!started) return@collect
+                caches.clear()
+                load(reset = true)
+            }
+        }
+    }
 
     fun start() {
         if (started) return

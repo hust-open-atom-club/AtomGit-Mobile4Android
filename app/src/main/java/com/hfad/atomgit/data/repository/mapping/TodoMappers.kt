@@ -24,7 +24,9 @@ fun PullRequestDto.toTodoItem(accountId: String): TodoItem = TodoItem(
     kind = TodoKind.PullRequest,
     number = number,
     title = title,
-    repoPath = repository.toRepoPath(),
+    repoPath = base?.repo.toRepoPath()
+        ?: repository.toRepoPath()
+        ?: htmlUrl.ownerRepoFromPageUrl(),
     htmlUrl = htmlUrl,
     updatedAt = updatedAt,
     state = state,

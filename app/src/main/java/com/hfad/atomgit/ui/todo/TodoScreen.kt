@@ -44,6 +44,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.TodoItem
 import com.hfad.atomgit.data.model.TodoKind
+import com.hfad.atomgit.data.repository.mapping.ownerRepoFromPageUrl
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.InboxLayout
 import com.hfad.atomgit.ui.components.InboxScreenTitleBar
@@ -333,12 +334,16 @@ private fun openTodo(
     onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
     onOpenPull: (owner: String, repo: String, number: Int) -> Unit,
 ) {
-    val (owner, repo) = item.repoPath.splitOwnerRepo() ?: return
+    val (owner, repo) = item.ownerAndRepo() ?: return
     when (item.kind) {
         TodoKind.Issue -> onOpenIssue(owner, repo, item.number)
         TodoKind.PullRequest -> onOpenPull(owner, repo, item.number)
     }
 }
+
+/** 列表项上的仓库路径；没有时再从网页地址里取 owner/repo。 */
+internal fun TodoItem.ownerAndRepo(): Pair<String, String>? =
+    repoPath.splitOwnerRepo() ?: htmlUrl.ownerRepoFromPageUrl().splitOwnerRepo()
 
 /** `owner/repo`；路径非法时返回 null。 */
 internal fun String?.splitOwnerRepo(): Pair<String, String>? {
