@@ -94,10 +94,13 @@ fun NotificationScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     LaunchedEffect(Unit) { viewModel.start() }
-    LaunchedEffect(state.importantOnly, state.kindFilter, state.selectedRepoKey) {
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-            listState.scrollToItem(0)
-        }
+    // 用户改筛选条件才回到顶部；从详情页返回时保持原位置
+    val filterKey = Triple(state.importantOnly, state.kindFilter, state.selectedRepoKey)
+    var lastFilterKey by remember { mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (lastFilterKey == filterKey) return@LaunchedEffect
+        lastFilterKey = filterKey
+        listState.scrollToItem(0)
     }
     NotificationInbox(
         state = state,

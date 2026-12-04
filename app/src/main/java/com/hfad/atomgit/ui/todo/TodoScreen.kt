@@ -34,6 +34,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,10 +66,12 @@ fun TodoScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { viewModel.start() }
+    // 用户切换来源时回到顶部；从详情页返回不动位置
+    var lastSource by remember { mutableStateOf(state.source) }
     LaunchedEffect(state.source) {
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-            listState.scrollToItem(0)
-        }
+        if (lastSource == state.source) return@LaunchedEffect
+        lastSource = state.source
+        listState.scrollToItem(0)
     }
 
     Column(

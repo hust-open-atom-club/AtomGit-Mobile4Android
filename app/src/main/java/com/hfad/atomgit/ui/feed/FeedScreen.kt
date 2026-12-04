@@ -167,7 +167,12 @@ fun FeedContent(
     val now = remember(feed.syncedAt) { System.currentTimeMillis() }
     var savedIndex by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemIndex) }
     var savedOffset by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemScrollOffset) }
-    LaunchedEffect(state.source, state.project) {
+    // 用户改筛选条件才回到顶部；从详情页返回时保持原位置
+    val listKey = state.project?.key ?: state.source.name
+    var lastListKey by remember { mutableStateOf(listKey) }
+    LaunchedEffect(listKey) {
+        if (lastListKey == listKey) return@LaunchedEffect
+        lastListKey = listKey
         savedIndex = 0
         savedOffset = 0
         listState.scrollToItem(0)
