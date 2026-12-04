@@ -13,14 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -41,8 +36,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.CodeFontSizeSteps
+import com.hfad.atomgit.ui.components.AtomPanel
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CODE_PREVIEW_SAMPLE
 import com.hfad.atomgit.ui.components.CodeBlock
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.ui.profile.Pressable
 import com.hfad.atomgit.ui.theme.Ink
 import com.hfad.atomgit.ui.theme.InkMuted
@@ -57,32 +55,18 @@ fun CodeViewerSettingsScreen(
     viewModel: CodeViewerSettingsViewModel = hiltViewModel(),
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
-    val pageBackground = MaterialTheme.colorScheme.surfaceVariant
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(pageBackground)
+            .background(pageBackgroundColor)
             .testTag("screen-code-viewer-settings"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("code-settings-back")) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "返回",
-                )
-            }
-            Text(
-                text = "代码",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        AtomTopBar(
+            title = "代码",
+            onBack = onBack,
+            backTestTag = "code-settings-back",
+        )
 
         Column(
             modifier = Modifier
@@ -91,12 +75,7 @@ fun CodeViewerSettingsScreen(
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(0.dp),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp,
-            ) {
+            AtomPanel {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     CodePreferenceSwitch(
                         title = "显示行号",
@@ -134,12 +113,7 @@ fun CodeViewerSettingsScreen(
                 }
             }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(0.dp),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp,
-            ) {
+            AtomPanel {
                 Pressable(
                     onClick = onOpenSample,
                     modifier = Modifier
@@ -154,12 +128,7 @@ fun CodeViewerSettingsScreen(
                 }
             }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(0.dp),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp,
-            ) {
+            AtomPanel {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "预览",

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -47,8 +45,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +60,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -87,13 +82,20 @@ import com.hfad.atomgit.data.model.PullParticipant
 import com.hfad.atomgit.data.model.PullStatus
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.navigation.PullDetailRoute
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.CodeBlock
 import com.hfad.atomgit.ui.components.M3CardPadding
 import com.hfad.atomgit.ui.components.M3LowCard
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.ui.issue.IssueMarkdownContent
 import com.hfad.atomgit.ui.issue.IssueTimeText
 import com.hfad.atomgit.ui.theme.AccentBlue
+import com.hfad.atomgit.ui.theme.accentPalette
+import com.hfad.atomgit.ui.theme.dangerPalette
+import com.hfad.atomgit.ui.theme.mergedPalette
+import com.hfad.atomgit.ui.theme.menuContainerColor
+import com.hfad.atomgit.ui.theme.successPalette
 
 private const val MaxPreviewLines = 80
 
@@ -167,7 +169,7 @@ internal fun PullDetailContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(pageBackgroundColor)
             .testTag("screen-pull-detail"),
     ) {
         val open = state.pull?.status == PullStatus.Open
@@ -450,20 +452,19 @@ private fun PullTopBar(
     onOpenWeb: () -> Unit,
     onClose: () -> Unit,
 ) {
-    TopAppBar(
-        title = {},
-        windowInsets = WindowInsets(0, 0, 0, 0),
-        navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("pull-detail-back")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
-            }
-        },
+    AtomTopBar(
+        backTestTag = "pull-detail-back",
+        onBack = onBack,
         actions = {
             Box {
                 IconButton(onClick = onMenuToggle) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
                 }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = onDismissMenu) {
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = onDismissMenu,
+                    containerColor = menuContainerColor,
+                ) {
                     DropdownMenuItem(text = { Text("刷新") }, onClick = onRefresh)
                     DropdownMenuItem(text = { Text("在网页打开") }, onClick = onOpenWeb)
                     if (canClose) {
@@ -476,9 +477,6 @@ private fun PullTopBar(
                 }
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
     )
 }
 
@@ -917,7 +915,6 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun StatusChip(status: PullStatus, rawState: String?) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val label = when (status) {
         PullStatus.Open -> "打开"
         PullStatus.Merged -> "已合并"
@@ -925,9 +922,9 @@ private fun StatusChip(status: PullStatus, rawState: String?) {
         PullStatus.Unknown -> rawState?.trim()?.takeIf { it.isNotEmpty() } ?: "未知"
     }
     val (background, foreground) = when (status) {
-        PullStatus.Open -> if (dark) Color(0xFF0D2818) to Color(0xFF3FB950) else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
-        PullStatus.Merged -> if (dark) Color(0xFF3D2D5C) to Color(0xFFCEBCFD) else Color(0xFFF3EEFF) to Color(0xFF8250DF)
-        PullStatus.Closed -> if (dark) Color(0xFF3D1215) to Color(0xFFFF7B72) else Color(0xFFFFEBE9) to Color(0xFFCF222E)
+        PullStatus.Open -> successPalette()
+        PullStatus.Merged -> mergedPalette()
+        PullStatus.Closed -> dangerPalette()
         PullStatus.Unknown -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
     val icon = when (status) {
@@ -946,11 +943,10 @@ private fun StatusChip(status: PullStatus, rawState: String?) {
 
 @Composable
 private fun KindChip(kind: PullFileKind) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (background, foreground) = when (kind) {
-        PullFileKind.Added -> if (dark) Color(0xFF0D2818) to Color(0xFF3FB950) else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
-        PullFileKind.Deleted -> if (dark) Color(0xFF3D1215) to Color(0xFFFF7B72) else Color(0xFFFFEBE9) to Color(0xFFCF222E)
-        PullFileKind.Renamed -> if (dark) Color(0xFF0A2A4A) to Color(0xFF8AB4F8) else Color(0xFFD2E3FC) to Color(0xFF1A73E8)
+        PullFileKind.Added -> successPalette()
+        PullFileKind.Deleted -> dangerPalette()
+        PullFileKind.Renamed -> accentPalette()
         PullFileKind.Truncated -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         PullFileKind.Binary, PullFileKind.Modified ->
             MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
@@ -1188,14 +1184,8 @@ private fun DiffCount(additions: Int, deletions: Int) {
 }
 
 @Composable
-private fun diffTone(positive: Boolean): Color {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return if (positive) {
-        if (dark) Color(0xFF3FB950) else Color(0xFF1A7F37)
-    } else {
-        if (dark) Color(0xFFFF7B72) else Color(0xFFCF222E)
-    }
-}
+private fun diffTone(positive: Boolean): Color =
+    if (positive) successPalette().second else dangerPalette().second
 
 @Composable
 private fun ActionNote(text: String, error: Boolean, tag: String?) {

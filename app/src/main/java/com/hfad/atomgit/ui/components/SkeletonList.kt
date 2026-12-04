@@ -7,7 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,39 @@ fun SkeletonList(
     loadingLabel: String = "正在加载",
     rowContent: @Composable SkeletonScope.(index: Int) -> Unit,
 ) {
+    val scope = rememberSkeletonScope()
+    LazyColumn(
+        modifier = modifier.fillMaxSize().clearAndSetSemantics {
+            contentDescription = loadingLabel
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        },
+        userScrollEnabled = false,
+    ) {
+        items(rowCount) { index -> scope.rowContent(index) }
+    }
+}
+
+/** 嵌在已有列表里的骨架屏，不能再用 LazyColumn，所以走普通 Column。 */
+@Composable
+fun SkeletonColumn(
+    modifier: Modifier = Modifier,
+    rowCount: Int = 4,
+    loadingLabel: String = "正在加载",
+    rowContent: @Composable SkeletonScope.(index: Int) -> Unit,
+) {
+    val scope = rememberSkeletonScope()
+    Column(
+        modifier = modifier.fillMaxWidth().clearAndSetSemantics {
+            contentDescription = loadingLabel
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        },
+    ) {
+        repeat(rowCount) { index -> scope.rowContent(index) }
+    }
+}
+
+@Composable
+private fun rememberSkeletonScope(): SkeletonScope {
     val colors = MaterialTheme.colorScheme
     val base = lerp(colors.surface, colors.onSurface, 0.12f)
     val highlight = lerp(colors.surface, colors.onSurface, if (colors.surface.luminance() < 0.5f) 0.24f else 0.04f)
@@ -50,16 +85,7 @@ fun SkeletonList(
         ),
         label = "skeleton-sweep",
     )
-    val scope = remember(progress, base, highlight) { SkeletonScope(progress, base, highlight) }
-    LazyColumn(
-        modifier = modifier.fillMaxSize().clearAndSetSemantics {
-            contentDescription = loadingLabel
-            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-        },
-        userScrollEnabled = false,
-    ) {
-        items(rowCount) { index -> scope.rowContent(index) }
-    }
+    return remember(progress, base, highlight) { SkeletonScope(progress, base, highlight) }
 }
 
 class SkeletonScope internal constructor(

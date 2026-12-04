@@ -15,13 +15,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -59,8 +53,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.CodeViewerPreferences
 import com.hfad.atomgit.data.remote.error.ApiError
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.CodeBlock
-import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
+import com.hfad.atomgit.ui.theme.menuContainerColor
 
 @Composable
 fun CodeViewerScreen(
@@ -89,29 +84,24 @@ fun CodeViewerScreen(
             .background(MaterialTheme.colorScheme.surface)
             .testTag("screen-code-viewer"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("code-viewer-back")) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "返回",
+        AtomTopBar(
+            onBack = onBack,
+            backTestTag = "code-viewer-back",
+            titleContent = {
+                Text(
+                    text = state.displayPath,
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(end = 4.dp)
+                        .testTag("code-viewer-path"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Visible,
+                    softWrap = false,
                 )
-            }
-            Text(
-                text = state.displayPath,
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(end = 4.dp)
-                    .testTag("code-viewer-path"),
-                style = MaterialTheme.typography.titleSmall,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Visible,
-                softWrap = false,
-            )
+            },
+        ) {
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier.testTag("code-viewer-settings"),
@@ -134,11 +124,7 @@ fun CodeViewerScreen(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-                        RepoFilterMenuDark
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
+                    containerColor = menuContainerColor,
                 ) {
                     val menuItemColors = MenuDefaults.itemColors(
                         textColor = MaterialTheme.colorScheme.onSurface,

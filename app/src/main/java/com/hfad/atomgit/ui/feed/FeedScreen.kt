@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -49,8 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -66,15 +63,16 @@ import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.CenteredMessage
-import com.hfad.atomgit.ui.components.InboxScreenTitleBar
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.LoadMoreFooter
+import com.hfad.atomgit.ui.components.SkeletonFeedRow
 import com.hfad.atomgit.ui.components.SkeletonList
 import com.hfad.atomgit.ui.issue.formatIssueDisplayTime
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
-import com.hfad.atomgit.ui.theme.AccentBlue
-import com.hfad.atomgit.ui.theme.AccentBlueBright
-import com.hfad.atomgit.ui.theme.AccentBlueContainer
-import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
+import com.hfad.atomgit.ui.theme.accentPalette
+import com.hfad.atomgit.ui.theme.dangerPalette
+import com.hfad.atomgit.ui.theme.mergedPalette
+import com.hfad.atomgit.ui.theme.successPalette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -116,11 +114,19 @@ fun FeedScreen(
         }
     }
     Box(modifier.fillMaxSize()) {
-        scrollStates.SaveableStateProvider(state.project?.key ?: state.source.name) {
-            val sourceListState = if (state.source == FeedSource.Mine) listState else rememberLazyListState()
+        val listKey = state.project?.key ?: state.source.name
+        var lastListKey by remember { mutableStateOf(listKey) }
+        var scrollResetToken by remember { mutableIntStateOf(0) }
+        LaunchedEffect(listKey) {
+            if (lastListKey == listKey) return@LaunchedEffect
+            lastListKey = listKey
+            scrollResetToken++
+        }
+        scrollStates.SaveableStateProvider(listKey) {
             FeedContent(
                 state = state,
-                listState = sourceListState,
+                listState = listState,
+                scrollResetToken = scrollResetToken,
                 onSelectSource = viewModel::selectSource,
                 onChooseProject = { choosingProject = true },
                 onClearProject = viewModel::clearProject,
@@ -152,6 +158,7 @@ fun FeedScreen(
 fun FeedContent(
     state: FeedUiState,
     listState: LazyListState,
+    scrollResetToken: Int = 0,
     onSelectSource: (FeedSource) -> Unit,
     onChooseProject: () -> Unit,
     onClearProject: () -> Unit,
@@ -170,6 +177,12 @@ fun FeedContent(
     val now = remember(feed.syncedAt) { System.currentTimeMillis() }
     var savedIndex by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemIndex) }
     var savedOffset by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemScrollOffset) }
+    LaunchedEffect(scrollResetToken) {
+        if (scrollResetToken == 0) return@LaunchedEffect
+        savedIndex = 0
+        savedOffset = 0
+        listState.scrollToItem(0)
+    }
     LaunchedEffect(listState, feed.loaded, feed.isRestoring) {
         if (!feed.loaded || feed.isRestoring) return@LaunchedEffect
         listState.scrollToItem(savedIndex, savedOffset)
@@ -185,7 +198,7 @@ fun FeedContent(
             .background(colors.surface)
             .testTag("screen-feed"),
     ) {
-        InboxScreenTitleBar(title = "动态")
+        AtomTopBar(title = "动态")
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PrimaryTabRow(
                 selectedTabIndex = state.source.ordinal,
@@ -258,7 +271,7 @@ fun FeedContent(
                 SkeletonList(
                     modifier = Modifier.fillMaxSize().testTag("feed-skeleton"),
                     loadingLabel = "正在加载动态",
-                ) { FeedSkeletonRow() }
+                ) { SkeletonFeedRow() }
                 return@PullToRefreshBox
             }
             LazyColumn(
@@ -426,20 +439,11 @@ private fun FeedBranchLabel(branch: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun FeedActionLabel(action: String) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val (background, foreground) = when (action.trim().lowercase(Locale.ROOT)) {
-        "open", "opened", "reopened", "created" ->
-            if (isDark) Color(0xFF0D2818) to Color(0xFF3FB950)
-            else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
-        "closed" ->
-            if (isDark) Color(0xFF3D1215) to Color(0xFFFF7B72)
-            else Color(0xFFFFEBE9) to Color(0xFFCF222E)
-        "merged" ->
-            if (isDark) Color(0xFF2A1A4A) to Color(0xFFD2A8FF)
-            else Color(0xFFF0E7FF) to Color(0xFF8250DF)
-        else ->
-            if (isDark) AccentBlueContainerDark to AccentBlueBright
-            else AccentBlueContainer to AccentBlue
+        "open", "opened", "reopened", "created" -> successPalette()
+        "closed" -> dangerPalette()
+        "merged" -> mergedPalette()
+        else -> accentPalette()
     }
     Text(
         text = action,

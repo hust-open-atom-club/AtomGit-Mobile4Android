@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Create
@@ -41,8 +40,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,23 +78,27 @@ import com.hfad.atomgit.data.model.IssueDetail
 import com.hfad.atomgit.data.model.IssueLabel
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.navigation.IssueDetailRoute
+import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.M3CardPadding
 import com.hfad.atomgit.ui.components.M3LowCard
 import com.hfad.atomgit.ui.components.M3RaisedCard
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.data.repository.mapping.parseNotificationTime
 import com.hfad.atomgit.ui.theme.AccentBlue
 import com.hfad.atomgit.ui.theme.AccentBlueBright
 import com.hfad.atomgit.ui.theme.AccentBlueContainer
 import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
+import com.hfad.atomgit.ui.theme.menuContainerColor
+import com.hfad.atomgit.ui.theme.accentPalette
+import com.hfad.atomgit.ui.theme.dangerPalette
+import com.hfad.atomgit.ui.theme.mergedPalette
+import com.hfad.atomgit.ui.theme.successPalette
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
-
-private val ClosedPurple = Color(0xFF8250DF)
-private val ClosedPurpleContainer = Color(0xFFF3EEFF)
 
 @Composable
 fun IssueDetailScreen(
@@ -193,7 +194,7 @@ internal fun IssueDetailContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(pageBackgroundColor)
             .testTag("screen-issue-detail"),
     ) {
         IssueTopBar(
@@ -386,7 +387,6 @@ internal fun IssueDetailContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IssueTopBar(
     menuExpanded: Boolean,
@@ -397,45 +397,33 @@ private fun IssueTopBar(
     onRefresh: () -> Unit,
     onOpenWeb: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    TopAppBar(
-        title = {},
-        navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("issue-detail-back")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+    AtomTopBar(onBack = onBack, backTestTag = "issue-detail-back") {
+        IconButton(onClick = onShare) {
+            Icon(Icons.Outlined.Share, contentDescription = "分享")
+        }
+        Box {
+            IconButton(onClick = onMenuToggle) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
             }
-        },
-        actions = {
-            IconButton(onClick = onShare) {
-                Icon(Icons.Outlined.Share, contentDescription = "分享")
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = onDismissMenu,
+                containerColor = menuContainerColor,
+            ) {
+                DropdownMenuItem(
+                    text = { Text("刷新") },
+                    onClick = {
+                        onDismissMenu()
+                        onRefresh()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("在网页打开") },
+                    onClick = onOpenWeb,
+                )
             }
-            Box {
-                IconButton(onClick = onMenuToggle) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = onDismissMenu,
-                    containerColor = colors.surfaceContainerHigh,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("刷新") },
-                        onClick = {
-                            onDismissMenu()
-                            onRefresh()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("在网页打开") },
-                        onClick = onOpenWeb,
-                    )
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = colors.surface,
-        ),
-    )
+        }
+    }
 }
 
 @Composable
@@ -501,23 +489,21 @@ private fun IssueStatusRow(issue: IssueDetail) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         issue.displayStateLabel()?.let { label ->
+            val closed = label.contains("关闭")
+            val (background, foreground) = if (closed) {
+                mergedPalette()
+            } else {
+                statusColors(label)
+            }
             StatusChip(
                 text = label,
-                icon = if (label.contains("关闭")) Icons.Outlined.CheckCircle else null,
-                background = if (label.contains("关闭")) {
-                    if (dark) Color(0xFF3D2D5C) else ClosedPurpleContainer
-                } else {
-                    statusColors(label, dark).first
-                },
-                foreground = if (label.contains("关闭")) {
-                    if (dark) Color(0xFFCEBCFD) else ClosedPurple
-                } else {
-                    statusColors(label, dark).second
-                },
+                icon = if (closed) Icons.Outlined.CheckCircle else null,
+                background = background,
+                foreground = foreground,
             )
         }
         issue.issueState?.takeIf { it.isNotBlank() }?.let { business ->
-            val (bg, fg) = statusColors(business, dark)
+            val (bg, fg) = statusColors(business)
             StatusChip(text = business, background = bg, foreground = fg)
         }
         issue.labels.forEach { label ->
@@ -814,7 +800,7 @@ private fun JourneyEventIcon(kind: IssueJourneyKind, dark: Boolean) {
         IssueJourneyKind.Closed -> Icons.Outlined.CheckCircle to Color.White
     }
     val background = when {
-        purpleClose -> ClosedPurple
+        purpleClose -> mergedPalette().second
         dark -> MaterialTheme.colorScheme.surface
         else -> Color.White
     }
@@ -1161,15 +1147,13 @@ private fun IssueDetail.displayStateLabel(): String? {
     }
 }
 
-private fun statusColors(raw: String, dark: Boolean): Pair<Color, Color> {
+@Composable
+private fun statusColors(raw: String): Pair<Color, Color> {
     val key = raw.trim().lowercase(Locale.US)
     return when {
-        key.contains("close") || key == "closed" || key.contains("已完成") ->
-            if (dark) Color(0xFF3D1215) to Color(0xFFFF7B72) else Color(0xFFFFEBE9) to Color(0xFFCF222E)
-        key.contains("open") || key == "opened" || key.contains("待办") ->
-            if (dark) Color(0xFF0D2818) to Color(0xFF3FB950) else Color(0xFFDCFFE4) to Color(0xFF1A7F37)
-        else ->
-            if (dark) AccentBlueContainerDark to AccentBlueBright else AccentBlueContainer to AccentBlue
+        key.contains("close") || key == "closed" || key.contains("已完成") -> dangerPalette()
+        key.contains("open") || key == "opened" || key.contains("待办") -> successPalette()
+        else -> accentPalette()
     }
 }
 

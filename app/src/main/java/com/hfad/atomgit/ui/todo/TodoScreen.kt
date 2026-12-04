@@ -34,6 +34,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +50,10 @@ import com.hfad.atomgit.data.model.TodoKind
 import com.hfad.atomgit.data.repository.mapping.ownerRepoFromPageUrl
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.InboxLayout
-import com.hfad.atomgit.ui.components.InboxScreenTitleBar
+import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonCardRow
+import com.hfad.atomgit.ui.components.SkeletonList
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 
 @Composable
 fun TodoScreen(
@@ -60,16 +66,18 @@ fun TodoScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { viewModel.start() }
+    // 用户切换来源时回到顶部；从详情页返回不动位置
+    var lastSource by remember { mutableStateOf(state.source) }
     LaunchedEffect(state.source) {
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-            listState.scrollToItem(0)
-        }
+        if (lastSource == state.source) return@LaunchedEffect
+        lastSource = state.source
+        listState.scrollToItem(0)
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surfaceContainerLow)
+            .background(pageBackgroundColor)
             .testTag("screen-todo"),
     ) {
         Surface(
@@ -78,7 +86,7 @@ fun TodoScreen(
             tonalElevation = 0.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                InboxScreenTitleBar(title = "待办") {
+                AtomTopBar(title = "待办") {
                     CountPill(label = state.countLabel())
                 }
 
@@ -121,7 +129,7 @@ fun TodoScreen(
         ) {
             val error = state.error
             when {
-                state.isLoading && state.items.isEmpty() -> LoadingState()
+                state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载待办") { SkeletonCardRow() }
                 error != null && state.items.isEmpty() -> EmptyOrError(
                     message = error.toMessage(),
                     onRetry = viewModel::retry,
@@ -269,19 +277,6 @@ private fun TodoList(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LoadingState() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 2.dp,
-        )
     }
 }
 

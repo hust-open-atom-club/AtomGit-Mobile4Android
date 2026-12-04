@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -64,7 +63,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -77,9 +75,11 @@ import com.hfad.atomgit.data.model.NotificationTarget
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.InboxLayout
-import com.hfad.atomgit.ui.components.InboxScreenTitleBar
+import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonAvatarRow
+import com.hfad.atomgit.ui.components.SkeletonList
+import com.hfad.atomgit.ui.components.pageBackgroundColor
 import kotlin.math.absoluteValue
-import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
@@ -94,10 +94,13 @@ fun NotificationScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     LaunchedEffect(Unit) { viewModel.start() }
-    LaunchedEffect(state.importantOnly, state.kindFilter, state.selectedRepoKey) {
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-            listState.scrollToItem(0)
-        }
+    // 用户改筛选条件才回到顶部；从详情页返回时保持原位置
+    val filterKey = Triple(state.importantOnly, state.kindFilter, state.selectedRepoKey)
+    var lastFilterKey by remember { mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (lastFilterKey == filterKey) return@LaunchedEffect
+        lastFilterKey = filterKey
+        listState.scrollToItem(0)
     }
     NotificationInbox(
         state = state,
@@ -147,12 +150,12 @@ fun NotificationInbox(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surfaceContainerLow)
+            .background(pageBackgroundColor)
             .testTag("screen-notification"),
     ) {
         Surface(color = colors.surface) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                InboxScreenTitleBar(title = "通知") {
+                AtomTopBar(title = "通知") {
                     Box {
                         var menuExpanded by remember { mutableStateOf(false) }
                         IconButton(onClick = { menuExpanded = true }) {
@@ -222,7 +225,7 @@ fun NotificationInbox(
         ) {
             val error = state.error
             when {
-                state.isLoading && state.threads.isEmpty() -> LoadingState()
+                state.isLoading && state.threads.isEmpty() -> SkeletonList(loadingLabel = "正在加载通知") { SkeletonAvatarRow(withDivider = true) }
                 error != null && state.threads.isEmpty() -> MessageState(
                     message = error.toMessage(),
                     onRetry = onRetry,
@@ -537,7 +540,6 @@ private val SwipeCheckEnd = Color(0xFF2E7D32)
 private val SwipeUnreadStart = Color(0xFFC5CAE9)
 private val SwipeUnreadEnd = Color(0xFF3949AB)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableNotificationRow(
     thread: NotificationThread,
@@ -618,16 +620,6 @@ private fun SwipeableNotificationRow(
         NotificationRow(
             thread = thread,
             onClick = onOpen,
-        )
-    }
-}
-
-@Composable
-private fun LoadingState() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 2.dp,
         )
     }
 }

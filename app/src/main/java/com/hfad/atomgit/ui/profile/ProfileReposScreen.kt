@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
@@ -26,6 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -43,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,9 +55,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.RepoVisibility
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
+import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonList
+import com.hfad.atomgit.ui.components.SkeletonTextRow
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
-import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
+import com.hfad.atomgit.ui.components.pageBackgroundColor
+import com.hfad.atomgit.ui.theme.menuContainerColor
 
 @Composable
 fun ProfileReposScreen(
@@ -71,11 +76,6 @@ fun ProfileReposScreen(
     var searching by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val filterMenuColor = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        RepoFilterMenuDark
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
 
     LaunchedEffect(searching) {
         if (searching) focusRequester.requestFocus()
@@ -95,64 +95,51 @@ fun ProfileReposScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(pageBackgroundColor)
             .testTag("screen-profile-repos"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = {
-                    if (searching) {
-                        viewModel.onQueryChange("")
-                        searching = false
-                        keyboard?.hide()
-                    } else {
-                        onBack()
-                    }
+        val onLeadingClick: () -> Unit = {
+            if (searching) {
+                viewModel.onQueryChange("")
+                searching = false
+                keyboard?.hide()
+            } else {
+                onBack()
+            }
+        }
+        if (searching) {
+            AtomTopBar(
+                onBack = onLeadingClick,
+                titleContent = {
+                    TextField(
+                        value = state.query,
+                        onValueChange = viewModel::onQueryChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester)
+                            .testTag("repos-search"),
+                        placeholder = { Text("搜索项目") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                    )
                 },
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = if (searching) "退出搜索" else "返回",
-                )
-            }
-            if (searching) {
-                TextField(
-                    value = state.query,
-                    onValueChange = viewModel::onQueryChange,
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester)
-                        .testTag("repos-search"),
-                    placeholder = { Text("搜索项目") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                )
                 IconButton(onClick = { viewModel.onQueryChange("") }) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = "清空",
                     )
                 }
-            } else {
-                Text(
-                    text = "项目",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 4.dp),
-                )
+            }
+        } else {
+            AtomTopBar(title = "项目", onBack = onLeadingClick) {
                 IconButton(
                     onClick = { searching = true },
                     modifier = Modifier.testTag("repos-search-open"),
@@ -164,72 +151,76 @@ fun ProfileReposScreen(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box {
-                var visibilityExpanded by remember { mutableStateOf(false) }
-                FilterPill(
-                    label = state.visibility.label(),
-                    onClick = { visibilityExpanded = true },
-                    modifier = Modifier.testTag("repos-filter"),
-                )
-                DropdownMenu(
-                    expanded = visibilityExpanded,
-                    onDismissRequest = { visibilityExpanded = false },
-                    shape = RoundedCornerShape(12.dp),
-                    containerColor = filterMenuColor,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 6.dp,
-                ) {
-                    RepoVisibility.entries.forEach { visibility ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = visibility.label(),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (visibility == state.visibility) {
-                                        FontWeight.SemiBold
-                                    } else {
-                                        FontWeight.Normal
-                                    },
-                                )
-                            },
-                            onClick = {
-                                viewModel.selectVisibility(visibility)
-                                visibilityExpanded = false
-                            },
-                        )
+        // 筛选行和下面的列表同色，别让中间露出一条页面灰底
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    var visibilityExpanded by remember { mutableStateOf(false) }
+                    FilterPill(
+                        label = state.visibility.label(),
+                        onClick = { visibilityExpanded = true },
+                        modifier = Modifier.testTag("repos-filter"),
+                    )
+                    DropdownMenu(
+                        expanded = visibilityExpanded,
+                        onDismissRequest = { visibilityExpanded = false },
+                        shape = RoundedCornerShape(12.dp),
+                        containerColor = menuContainerColor,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 6.dp,
+                    ) {
+                        RepoVisibility.entries.forEach { visibility ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = visibility.label(),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (visibility == state.visibility) {
+                                            FontWeight.SemiBold
+                                        } else {
+                                            FontWeight.Normal
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.selectVisibility(visibility)
+                                    visibilityExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
+                FilterPill(
+                    label = "排序方式：${state.sort.label()}",
+                    onClick = { showSortSheet = true },
+                    modifier = Modifier.testTag("repos-sort"),
+                )
             }
-            FilterPill(
-                label = "排序方式：${state.sort.label()}",
-                onClick = { showSortSheet = true },
-                modifier = Modifier.testTag("repos-sort"),
-            )
         }
+        Spacer(modifier = Modifier.height(8.dp))
 
         val pullRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(
-            isRefreshing = state.isLoading,
+            isRefreshing = state.isLoading && state.items.isNotEmpty(),
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
             state = pullRefreshState,
             indicator = {
                 AtomPullRefreshIndicator(
                     state = pullRefreshState,
-                    isRefreshing = state.isLoading,
+                    isRefreshing = state.isLoading && state.items.isNotEmpty(),
                 )
             },
         ) {
             val error = state.error
             when {
-                state.isLoading && state.items.isEmpty() -> Box(modifier = Modifier.fillMaxSize())
+                state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载项目") { index -> SkeletonTextRow(withDivider = index > 0, onSurface = true) }
                 error != null && state.items.isEmpty() -> CenteredMessage(
                     message = error.label(),
                     onRetry = viewModel::retry,

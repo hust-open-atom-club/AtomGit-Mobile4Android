@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -58,11 +57,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -74,7 +73,10 @@ import com.hfad.atomgit.data.model.RepoEntryKind
 import com.hfad.atomgit.data.model.RepoRef
 import com.hfad.atomgit.data.model.RepoRefKind
 import com.hfad.atomgit.data.remote.error.ApiError
-import com.hfad.atomgit.ui.theme.RepoFilterMenuDark
+import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.SkeletonColumn
+import com.hfad.atomgit.ui.components.SkeletonTextRow
+import com.hfad.atomgit.ui.theme.menuContainerColor
 import com.mikepenz.markdown.model.State as MarkdownState
 import com.mikepenz.markdown.model.rememberMarkdownState
 import kotlinx.coroutines.launch
@@ -130,23 +132,18 @@ internal fun RepoDetailContent(
     val uriHandler = LocalUriHandler.current
     var menuExpanded by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val menuColor = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) RepoFilterMenuDark else MaterialTheme.colorScheme.surface
     Surface(modifier = modifier.fillMaxSize().testTag("screen-repo-detail")) {
         Column {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("repo-detail-back")) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                }
-                Text(
-                    "${state.owner}/${state.repo}",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            AtomTopBar(
+                title = "${state.owner}/${state.repo}",
+                onBack = onBack,
+                titleStyle = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Normal,
+                backTestTag = "repo-detail-back",
+            ) {
                 Box {
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Outlined.MoreVert, "更多") }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, containerColor = menuColor) {
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, containerColor = menuContainerColor) {
                         DropdownMenuItem(text = { Text("刷新") }, onClick = { menuExpanded = false; onRefresh() })
                         DropdownMenuItem(
                             text = { Text("在网页打开") }, enabled = state.detail?.htmlUrl != null,
@@ -454,12 +451,10 @@ private fun RefRow(ref: RepoRef, state: RepoDetailUiState, onRef: (RepoRef) -> U
 @Composable
 private fun LoadingPane() { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
 
-/** 列表 item 时用的加载态 */
+/** 列表 item 时用的加载态：和首屏一样走流光骨架，不用转圈 */
 @Composable
 private fun PaneLoading() {
-    Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(28.dp))
-    }
+    SkeletonColumn(rowCount = 5, loadingLabel = "正在加载列表") { SkeletonTextRow() }
 }
 
 @Composable
