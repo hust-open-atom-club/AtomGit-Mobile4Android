@@ -114,10 +114,19 @@ fun FeedScreen(
         }
     }
     Box(modifier.fillMaxSize()) {
-        scrollStates.SaveableStateProvider(state.project?.key ?: state.source.name) {
+        val listKey = state.project?.key ?: state.source.name
+        var lastListKey by remember { mutableStateOf(listKey) }
+        var scrollResetToken by remember { mutableIntStateOf(0) }
+        LaunchedEffect(listKey) {
+            if (lastListKey == listKey) return@LaunchedEffect
+            lastListKey = listKey
+            scrollResetToken++
+        }
+        scrollStates.SaveableStateProvider(listKey) {
             FeedContent(
                 state = state,
                 listState = listState,
+                scrollResetToken = scrollResetToken,
                 onSelectSource = viewModel::selectSource,
                 onChooseProject = { choosingProject = true },
                 onClearProject = viewModel::clearProject,
@@ -149,6 +158,7 @@ fun FeedScreen(
 fun FeedContent(
     state: FeedUiState,
     listState: LazyListState,
+    scrollResetToken: Int = 0,
     onSelectSource: (FeedSource) -> Unit,
     onChooseProject: () -> Unit,
     onClearProject: () -> Unit,
@@ -167,12 +177,8 @@ fun FeedContent(
     val now = remember(feed.syncedAt) { System.currentTimeMillis() }
     var savedIndex by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemIndex) }
     var savedOffset by rememberSaveable { mutableIntStateOf(listState.firstVisibleItemScrollOffset) }
-    // 用户改筛选条件才回到顶部；从详情页返回时保持原位置
-    val listKey = state.project?.key ?: state.source.name
-    var lastListKey by remember { mutableStateOf(listKey) }
-    LaunchedEffect(listKey) {
-        if (lastListKey == listKey) return@LaunchedEffect
-        lastListKey = listKey
+    LaunchedEffect(scrollResetToken) {
+        if (scrollResetToken == 0) return@LaunchedEffect
         savedIndex = 0
         savedOffset = 0
         listState.scrollToItem(0)
