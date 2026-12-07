@@ -63,6 +63,8 @@ import com.hfad.atomgit.ui.feed.FeedScreen
 import com.hfad.atomgit.ui.follow.FollowListScreen
 import com.hfad.atomgit.ui.issue.IssueDetailScreen
 import com.hfad.atomgit.ui.notification.NotificationScreen
+import com.hfad.atomgit.ui.org.OrgDetailScreen
+import com.hfad.atomgit.ui.org.OrgListScreen
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
 import com.hfad.atomgit.ui.profile.ProfileScreen
 import com.hfad.atomgit.ui.pull.PullDetailScreen
@@ -251,8 +253,22 @@ fun AtomGitNavHost(
                         ProfileScreen(
                             listState = listStates.getValue(TopLevelTab.Profile),
                             onOpenRepos = { navState.push(ProfileReposRoute) },
+                            onOpenOrgs = { navState.push(OrgListRoute) },
                             onOpenFollow = { login, kind -> navState.push(FollowListRoute(login, kind)) },
                             onOpenSettings = { navState.push(SettingsRoute) },
+                        )
+                    }
+                    entry<OrgListRoute> {
+                        OrgListScreen(
+                            onBack = { navState.pop() },
+                            onOpenOrg = { org -> navState.push(OrgDetailRoute(org)) },
+                        )
+                    }
+                    entry<OrgDetailRoute> { route ->
+                        OrgDetailScreen(
+                            org = route.org,
+                            onBack = { navState.pop() },
+                            onOpenRepo = { owner, repo -> navState.push(RepoDetailRoute(owner, repo)) },
                         )
                     }
                     entry<ProfileReposRoute> {
@@ -438,6 +454,8 @@ private fun rememberTabListStates(): Map<TopLevelTab, LazyListState> {
 
 /** ��·���Ƿ��ɵ������У�����ҳ�Լ�ռ������ҳ�����ʾ������ */
 private fun NavKey?.showBottomBar(): Boolean = this !is RepoDetailRoute &&
+    this !is OrgListRoute &&
+    this !is OrgDetailRoute &&
     this !is CodeViewerRoute &&
     this !is IssueDetailRoute &&
     this !is PullDetailRoute

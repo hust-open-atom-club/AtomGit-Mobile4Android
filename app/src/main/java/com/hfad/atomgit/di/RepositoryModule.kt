@@ -7,6 +7,7 @@ import com.hfad.atomgit.data.repository.DefaultNotificationRepository
 import com.hfad.atomgit.data.repository.DefaultFollowRepository
 import com.hfad.atomgit.data.repository.DefaultRepoContentRepository
 import com.hfad.atomgit.data.repository.DefaultRepoDetailRepository
+import com.hfad.atomgit.data.repository.DefaultOrgRepository
 import com.hfad.atomgit.data.repository.DefaultRepoRepository
 import com.hfad.atomgit.data.repository.DefaultTodoRepository
 import com.hfad.atomgit.data.repository.DefaultUserProfileRepository
@@ -17,6 +18,7 @@ import com.hfad.atomgit.data.repository.NotificationRepository
 import com.hfad.atomgit.data.repository.FollowRepository
 import com.hfad.atomgit.data.repository.RepoContentRepository
 import com.hfad.atomgit.data.repository.RepoDetailRepository
+import com.hfad.atomgit.data.repository.OrgRepository
 import com.hfad.atomgit.data.repository.RepoRepository
 import com.hfad.atomgit.data.repository.TodoRepository
 import com.hfad.atomgit.data.repository.UserProfileRepository
@@ -75,4 +77,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindRepoRepository(impl: DefaultRepoRepository): RepoRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindOrgRepository(impl: DefaultOrgRepository): OrgRepository
 }

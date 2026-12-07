@@ -44,6 +44,7 @@ import com.hfad.atomgit.ui.components.pageBackgroundColor
 fun ProfileScreen(
     listState: LazyListState,
     onOpenRepos: () -> Unit,
+    onOpenOrgs: () -> Unit,
     onOpenFollow: (login: String, kind: FollowKind) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -136,6 +137,7 @@ fun ProfileScreen(
                                     iconBackground = Color(0xFFFF9F1A),
                                     title = "组织",
                                     count = counts.orgs?.toString().orEmpty(),
+                                    onClick = onOpenOrgs,
                                     icon = { OrgGlyph(Color.White) },
                                 )
                                 ProfileMenuRow(
