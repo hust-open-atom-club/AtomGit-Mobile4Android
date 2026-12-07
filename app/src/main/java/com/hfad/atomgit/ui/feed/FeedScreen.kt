@@ -370,7 +370,7 @@ private fun FeedRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            pullSummary?.let { FeedPullLabels(it) }
+            pullSummary?.let { FeedPullLabels(it, impliedState(event.actionLabel)) }
             if (commentAsContent) {
                 FeedMarkdownPreview(content, onReadMore = onClick.takeIf { target != null })
             }
@@ -393,14 +393,14 @@ private fun FeedRow(
 }
 
 @Composable
-private fun FeedPullLabels(summary: FeedPullSummary) {
+private fun FeedPullLabels(summary: FeedPullSummary, impliedState: String?) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        summary.state?.let { FeedActionLabel(it) }
+        summary.state?.takeUnless { it.equals(impliedState, ignoreCase = true) }?.let { FeedStateLabel(it) }
         if (summary.sourceBranch != null || summary.targetBranch != null) {
             Row(
                 modifier = Modifier
@@ -422,6 +422,30 @@ private fun FeedPullLabels(summary: FeedPullSummary) {
             }
         }
     }
+}
+
+/** 动作本身已经说明的状态，不再重复展示 */
+private fun impliedState(action: String): String? = when (action.trim().lowercase(Locale.ROOT)) {
+    "opened", "reopened", "created", "open" -> "open"
+    "closed", "close" -> "closed"
+    "merged", "merge" -> "merged"
+    else -> null
+}
+
+/** 状态用中性描边样式，和彩色的动作标签区分开 */
+@Composable
+private fun FeedStateLabel(state: String) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = state,
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.onSurfaceVariant,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
