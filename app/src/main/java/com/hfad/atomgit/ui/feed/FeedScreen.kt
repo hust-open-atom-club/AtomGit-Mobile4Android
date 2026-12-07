@@ -424,14 +424,6 @@ private fun FeedPullLabels(summary: FeedPullSummary, impliedState: String?) {
     }
 }
 
-/** 动作本身已经说明的状态，不再重复展示 */
-private fun impliedState(action: String): String? = when (action.trim().lowercase(Locale.ROOT)) {
-    "opened", "reopened", "created", "open" -> "open"
-    "closed", "close" -> "closed"
-    "merged", "merge" -> "merged"
-    else -> null
-}
-
 /** 状态用中性描边样式，和彩色的动作标签区分开 */
 @Composable
 private fun FeedStateLabel(state: String) {

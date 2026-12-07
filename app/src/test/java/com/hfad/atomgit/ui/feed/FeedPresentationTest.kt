@@ -92,4 +92,13 @@ class FeedPresentationTest {
         assertEquals("项目活动", event.copy(actionName = " ").actionLabel)
         assertEquals("用户", event.copy(authorUsername = null).actorLabel)
     }
+    @Test
+    fun actionImpliesItsStateOnlyWhenItDescribesOne() {
+        assertEquals("open", impliedState("opened"))
+        assertEquals("open", impliedState("reopened"))
+        assertEquals("closed", impliedState("closed"))
+        assertEquals("merged", impliedState("merged"))
+        assertNull(impliedState("commented on"))
+        assertNull(impliedState("pushed new"))
+    }
 }
