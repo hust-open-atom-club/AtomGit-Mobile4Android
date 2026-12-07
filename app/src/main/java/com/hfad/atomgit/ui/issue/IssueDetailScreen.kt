@@ -2,6 +2,7 @@ package com.hfad.atomgit.ui.issue
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,6 +123,7 @@ fun IssueDetailScreen(
         onLoadMoreComments = viewModel::loadMoreComments,
         onDraftChange = viewModel::updateDraft,
         onPostComment = viewModel::postComment,
+        onClose = viewModel::close,
         commentId = route.commentId,
         modifier = modifier,
     )
@@ -136,6 +140,7 @@ internal fun IssueDetailContent(
     onLoadMoreComments: () -> Unit,
     onDraftChange: (String) -> Unit,
     onPostComment: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
     commentId: Long? = null,
 ) {
@@ -180,6 +185,7 @@ internal fun IssueDetailContent(
     }
     var menuExpanded by remember { mutableStateOf(false) }
     var commentSheetOpen by remember { mutableStateOf(false) }
+    var confirmClose by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val commentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pageUrl = issuePageUrl(state.issue?.htmlUrl, state.owner, state.repo, state.number)
@@ -353,6 +359,16 @@ internal fun IssueDetailContent(
                 }
             }
         }
+        val issue = state.issue
+        if (issue != null && !issue.isClosed()) {
+            IssueCloseBar(
+                closing = state.isClosing,
+                enabled = !state.isPosting && !state.isClosing,
+                notice = state.closeNotice,
+                error = state.closeError?.closeMessage(),
+                onClose = { confirmClose = true },
+            )
+        }
     }
     if (commentSheetOpen && state.issue != null) {
         ModalBottomSheet(
@@ -376,6 +392,27 @@ internal fun IssueDetailContent(
             }
         }
     }
+    if (confirmClose) {
+        AlertDialog(
+            onDismissRequest = { confirmClose = false },
+            title = { Text("关闭 Issue") },
+            text = { Text("关闭后它不再出现在打开的待办里。这不会删除讨论记录。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClose = false
+                        onClose()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("关闭") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClose = false }) { Text("取消") }
+            },
+        )
+    }
     notice?.let { text ->
         AlertDialog(
             onDismissRequest = { notice = null },
@@ -384,6 +421,63 @@ internal fun IssueDetailContent(
                 TextButton(onClick = { notice = null }) { Text("知道了") }
             },
         )
+    }
+}
+
+@Composable
+private fun IssueCloseBar(
+    closing: Boolean,
+    enabled: Boolean,
+    notice: String?,
+    error: String?,
+    onClose: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainer) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            notice?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.testTag("issue-close-notice"),
+                )
+            }
+            error?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                    modifier = Modifier.testTag("issue-close-error"),
+                )
+            }
+            if (closing) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = colors.primary,
+                )
+            }
+            OutlinedButton(
+                onClick = onClose,
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("issue-close"),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                border = BorderStroke(1.dp, if (enabled) colors.error else colors.outline),
+            ) {
+                Text("关闭")
+            }
+        }
     }
 }
 
@@ -1190,6 +1284,14 @@ private fun ApiError.commentsMessage(): String = when (this) {
     ApiError.Network -> "网络连接失败"
     ApiError.Unauthorized -> "登录状态已失效"
     else -> "评论加载失败"
+}
+
+private fun ApiError.closeMessage(): String = when (this) {
+    ApiError.Forbidden -> "没有权限执行这个操作"
+    ApiError.Unauthorized -> "登录状态已失效"
+    ApiError.NotFound -> "Issue 不存在或已删除"
+    ApiError.Network -> "网络连接失败"
+    else -> "关闭失败，请重试"
 }
 
 private fun ApiError.commentPostMessage(): String = when (this) {

@@ -9,6 +9,7 @@ import com.hfad.atomgit.data.remote.dto.ContentItemDto
 import com.hfad.atomgit.data.remote.dto.GitTreeDto
 import com.hfad.atomgit.data.remote.dto.IssueCommentDto
 import com.hfad.atomgit.data.remote.dto.IssueDto
+import com.hfad.atomgit.data.remote.dto.UpdateIssueBody
 import com.hfad.atomgit.data.remote.dto.NotificationsResponseDto
 import com.hfad.atomgit.data.remote.dto.OrgDto
 import com.hfad.atomgit.data.remote.dto.OrgMembershipDto
@@ -162,6 +163,17 @@ interface AtomGitV5Service {
         @Path("number") number: Int,
         @Body body: CommentBody,
     ): IssueCommentDto
+
+    /**
+     * 关闭 Issue。路径不带仓库名，`repo` 和现有 `title` 放在 body。
+     * [UpdateIssueBody.state] 用 `close`。响应里的 state 不能单独当成已关闭，调用方要再读一次。
+     */
+    @PATCH("repos/{owner}/issues/{number}")
+    suspend fun updateIssue(
+        @Path("owner") owner: String,
+        @Path("number") number: Int,
+        @Body body: UpdateIssueBody,
+    ): IssueDto
 
     // endregion
 

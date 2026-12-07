@@ -1,5 +1,6 @@
 package com.hfad.atomgit.ui.pull
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -176,8 +178,6 @@ internal fun PullDetailContent(
         val busy = state.isActing || state.isPosting
         PullTopBar(
             menuExpanded = menuExpanded,
-            canClose = open,
-            closeEnabled = !busy,
             onBack = onBack,
             onMenuToggle = { menuExpanded = !menuExpanded },
             onDismissMenu = { menuExpanded = false },
@@ -188,10 +188,6 @@ internal fun PullDetailContent(
             onOpenWeb = {
                 menuExpanded = false
                 openWeb(pageUrl)
-            },
-            onClose = {
-                menuExpanded = false
-                confirmClose = true
             },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -242,6 +238,7 @@ internal fun PullDetailContent(
                 showActions = open,
                 onApprove = onApprove,
                 onMerge = { confirmMerge = true },
+                onClose = { confirmClose = true },
             )
         }
     }
@@ -443,14 +440,11 @@ private fun PullBody(
 @Composable
 private fun PullTopBar(
     menuExpanded: Boolean,
-    canClose: Boolean,
-    closeEnabled: Boolean,
     onBack: () -> Unit,
     onMenuToggle: () -> Unit,
     onDismissMenu: () -> Unit,
     onRefresh: () -> Unit,
     onOpenWeb: () -> Unit,
-    onClose: () -> Unit,
 ) {
     AtomTopBar(
         backTestTag = "pull-detail-back",
@@ -467,13 +461,6 @@ private fun PullTopBar(
                 ) {
                     DropdownMenuItem(text = { Text("刷新") }, onClick = onRefresh)
                     DropdownMenuItem(text = { Text("在网页打开") }, onClick = onOpenWeb)
-                    if (canClose) {
-                        DropdownMenuItem(
-                            text = { Text("关闭", color = MaterialTheme.colorScheme.error) },
-                            enabled = closeEnabled,
-                            onClick = onClose,
-                        )
-                    }
                 }
             }
         },
@@ -768,6 +755,7 @@ private fun PullDecisionBar(
     showActions: Boolean,
     onApprove: () -> Unit,
     onMerge: () -> Unit,
+    onClose: () -> Unit,
 ) {
     val busy = state.isActing || state.isPosting
     val colors = MaterialTheme.colorScheme
@@ -796,6 +784,19 @@ private fun PullDecisionBar(
                             .size(18.dp),
                         strokeWidth = 2.dp,
                     )
+                }
+                OutlinedButton(
+                    onClick = onClose,
+                    enabled = !busy,
+                    shape = shape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("pull-close"),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                    border = BorderStroke(1.dp, if (!busy) colors.error else colors.outline),
+                ) {
+                    Text("关闭")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

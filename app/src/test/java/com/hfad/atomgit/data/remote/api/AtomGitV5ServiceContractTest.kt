@@ -3,6 +3,7 @@ package com.hfad.atomgit.data.remote.api
 import com.hfad.atomgit.data.remote.RemoteTestFixture
 import com.hfad.atomgit.data.remote.dto.ApprovePullRequestBody
 import com.hfad.atomgit.data.remote.dto.CommentBody
+import com.hfad.atomgit.data.remote.dto.UpdateIssueBody
 import com.hfad.atomgit.data.remote.totalCountHeader
 import com.hfad.atomgit.data.remote.totalPageHeader
 import kotlinx.coroutines.test.runTest
@@ -226,6 +227,22 @@ class AtomGitV5ServiceContractTest {
         assertEquals("POST", recorded.method)
         assertEquals("/api/v5/repos/o/r/issues/2/comments", recorded.path)
         assertEquals("""{"body":"hello"}""", recorded.body.readUtf8())
+    }
+
+    @Test
+    fun updateIssue_patchesOwnerPathNotRepoPath() = runTest {
+        fixture.server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"number":2,"state":"closed","title":"标题"}"""),
+        )
+
+        api.updateIssue("acme", 2, UpdateIssueBody(repo = "demo", title = "标题", state = "close"))
+
+        val recorded = fixture.server.takeRequest()
+        assertEquals("PATCH", recorded.method)
+        assertEquals("/api/v5/repos/acme/issues/2", recorded.path)
+        assertTrue(recorded.body.readUtf8().contains("\"state\":\"close\""))
     }
 
     /** 响应体取自 2026-11-13 的真实返回。 */

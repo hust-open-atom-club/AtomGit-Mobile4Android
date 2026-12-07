@@ -6,10 +6,12 @@ import com.hfad.atomgit.data.model.IssueDetail
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.IssueRepository
+import com.hfad.atomgit.data.repository.TodoListRefresh
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -23,6 +25,7 @@ class IssueDetailViewModelTest {
 
     private val repository = FakeIssueRepository()
     private val accountSource = CurrentAccountSource().apply { set(id = "acct-1", login = "alice") }
+    private val listRefresh = TodoListRefresh()
 
     @Test
     fun startLoadsIssueAndComments() = runTest {
@@ -146,11 +149,78 @@ class IssueDetailViewModelTest {
         assertEquals(1, repository.calls.count { it == "create" })
     }
 
-    private fun viewModel() = IssueDetailViewModel(repository, accountSource)
+    @Test
+    fun close_rereadClosed_updatesIssueAndMarksListStale() = runTest {
+        repository.enqueueGet(ApiResult.Success(issue(state = "open", issueState = "待办的")))
+        repository.enqueueComments(ApiResult.Success(emptyList()))
+        repository.enqueueClose(ApiResult.Success(Unit))
+        repository.enqueueGet(ApiResult.Success(issue(state = "closed", issueState = "待办的")))
+        val before = listRefresh.epoch.value
 
-    private fun issue(state: String, issueState: String) = IssueDetail(
+        val viewModel = viewModel()
+        viewModel.start("acme", "demo", 3)
+        viewModel.close()
+
+        val state = viewModel.state.value
+        assertEquals("closed", state.issue?.state)
+        assertEquals("待办的", state.issue?.issueState)
+        assertFalse(state.isClosing)
+        assertNull(state.closeNotice)
+        assertNull(state.closeError)
+        assertEquals(listOf("get", "comments:1", "close", "get"), repository.calls)
+        assertTrue(listRefresh.epoch.value > before)
+    }
+
+    @Test
+    fun close_rereadStillOpen_keepsIssueAndExplains() = runTest {
+        repository.enqueueGet(ApiResult.Success(issue(state = "open", issueState = "待办的")))
+        repository.enqueueComments(ApiResult.Success(emptyList()))
+        repository.enqueueClose(ApiResult.Success(Unit))
+        repository.enqueueGet(ApiResult.Success(issue(state = "open", issueState = "待办的")))
+
+        val viewModel = viewModel()
+        viewModel.start("acme", "demo", 3)
+        viewModel.close()
+
+        val state = viewModel.state.value
+        assertEquals("open", state.issue?.state)
+        assertEquals(IssueCloseUnconfirmed, state.closeNotice)
+        assertEquals(listOf("get", "comments:1", "close", "get"), repository.calls)
+    }
+
+    @Test
+    fun close_missingTitle_doesNotCallServer() = runTest {
+        repository.enqueueGet(ApiResult.Success(issue(state = "open", issueState = "待办的", title = "  ")))
+        repository.enqueueComments(ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start("acme", "demo", 3)
+        viewModel.close()
+
+        assertEquals(IssueCloseMissingTitle, viewModel.state.value.closeNotice)
+        assertTrue(repository.calls.none { it == "close" })
+    }
+
+    @Test
+    fun close_forbidden_showsErrorWithoutMarkingClosed() = runTest {
+        repository.enqueueGet(ApiResult.Success(issue(state = "open", issueState = "待办的")))
+        repository.enqueueComments(ApiResult.Success(emptyList()))
+        repository.enqueueClose(ApiResult.Failure(ApiError.Forbidden))
+
+        val viewModel = viewModel()
+        viewModel.start("acme", "demo", 3)
+        viewModel.close()
+
+        assertEquals("open", viewModel.state.value.issue?.state)
+        assertEquals(ApiError.Forbidden, viewModel.state.value.closeError)
+        assertEquals(listOf("get", "comments:1", "close"), repository.calls)
+    }
+
+    private fun viewModel() = IssueDetailViewModel(repository, accountSource, listRefresh)
+
+    private fun issue(state: String, issueState: String, title: String? = "标题") = IssueDetail(
         number = 3,
-        title = "标题",
+        title = title,
         body = "正文",
         state = state,
         issueState = issueState,
@@ -175,6 +245,7 @@ private class FakeIssueRepository : IssueRepository {
     private val gets = ArrayDeque<ApiResult<IssueDetail>>()
     private val commentPages = ArrayDeque<ApiResult<List<IssueComment>>>()
     private val creates = ArrayDeque<ApiResult<IssueComment>>()
+    private val closes = ArrayDeque<ApiResult<Unit>>()
 
     fun enqueueGet(result: ApiResult<IssueDetail>) {
         gets.add(result)
@@ -186,6 +257,10 @@ private class FakeIssueRepository : IssueRepository {
 
     fun enqueueCreate(result: ApiResult<IssueComment>) {
         creates.add(result)
+    }
+
+    fun enqueueClose(result: ApiResult<Unit>) {
+        closes.add(result)
     }
 
     override suspend fun get(owner: String, repo: String, number: Int): ApiResult<IssueDetail> {
@@ -212,5 +287,15 @@ private class FakeIssueRepository : IssueRepository {
     ): ApiResult<IssueComment> {
         calls += "create"
         return creates.removeFirst()
+    }
+
+    override suspend fun close(
+        owner: String,
+        repo: String,
+        number: Int,
+        title: String,
+    ): ApiResult<Unit> {
+        calls += "close"
+        return closes.removeFirst()
     }
 }
