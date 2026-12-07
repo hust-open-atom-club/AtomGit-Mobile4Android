@@ -18,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import java.util.Locale
 
 /**
  * 头像；没有地址时兜底：
@@ -60,7 +59,7 @@ private fun WorkspaceAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val letter = key.trim().take(1).uppercase(Locale.getDefault()).ifBlank { "?" }
+    val letter = key.trim().take(1).uppercase().ifBlank { "?" }
     Box(
         modifier = modifier
             .size(size)
