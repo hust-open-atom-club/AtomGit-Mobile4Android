@@ -4,6 +4,7 @@ import com.hfad.atomgit.data.model.FeedEvent
 import com.hfad.atomgit.navigation.AtomGitLink
 import com.hfad.atomgit.navigation.parseAtomGitLink
 import java.net.URI
+import java.util.Locale
 
 internal sealed interface FeedTarget {
     data class Issue(val project: FeedProject, val number: Int, val commentId: Long? = null) : FeedTarget
@@ -68,3 +69,11 @@ internal val FeedEvent.actionLabel: String
 
 internal val FeedEvent.contentLabel: String?
     get() = listOf(title, noteBody, commitTitle).firstOrNull { !it.isNullOrBlank() }
+
+/** 动作本身已经说明的状态，不再重复展示 */
+internal fun impliedState(action: String): String? = when (action.trim().lowercase(Locale.ROOT)) {
+    "opened", "reopened", "created", "open" -> "open"
+    "closed", "close" -> "closed"
+    "merged", "merge" -> "merged"
+    else -> null
+}
