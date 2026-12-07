@@ -36,7 +36,7 @@ import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
 import com.hfad.atomgit.ui.components.SkeletonList
-import com.hfad.atomgit.ui.components.SkeletonTextRow
+import com.hfad.atomgit.ui.components.SkeletonOrgRow
 import com.hfad.atomgit.ui.components.pageBackgroundColor
 import androidx.compose.foundation.lazy.rememberLazyListState
 
@@ -74,7 +74,7 @@ fun OrgListScreen(
             val error = state.error
             when {
                 state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载组织") { index ->
-                    SkeletonTextRow(withDivider = index > 0, onSurface = true)
+                    SkeletonOrgRow(withDivider = index > 0)
                 }
                 error != null && state.items.isEmpty() -> CenteredMessage(
                     message = error.label(),
@@ -132,7 +132,12 @@ private fun OrgRow(org: Org, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(name = org.displayName, avatarUrl = org.avatarUrl, size = 36.dp)
+        Avatar(
+            name = org.displayName,
+            avatarUrl = org.avatarUrl,
+            size = 36.dp,
+            workspaceKey = org.login,
+        )
         Spacer(Modifier.padding(end = 12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -57,7 +57,7 @@ import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
 import com.hfad.atomgit.ui.components.SkeletonList
-import com.hfad.atomgit.ui.components.SkeletonTextRow
+import com.hfad.atomgit.ui.components.SkeletonRepoRow
 import com.hfad.atomgit.ui.components.CenteredMessage
 import com.hfad.atomgit.ui.components.LoadMoreFooter
 import com.hfad.atomgit.ui.components.pageBackgroundColor
@@ -220,7 +220,7 @@ fun ProfileReposScreen(
         ) {
             val error = state.error
             when {
-                state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载项目") { index -> SkeletonTextRow(withDivider = index > 0, onSurface = true) }
+                state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载项目") { index -> SkeletonRepoRow(withDivider = index > 0) }
                 error != null && state.items.isEmpty() -> CenteredMessage(
                     message = error.label(),
                     onRetry = viewModel::retry,
