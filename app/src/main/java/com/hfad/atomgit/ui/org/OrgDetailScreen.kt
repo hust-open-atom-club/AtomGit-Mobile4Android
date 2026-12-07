@@ -115,6 +115,24 @@ fun OrgDetailScreen(
                     state.detail?.let { detail ->
                         item(key = "org-header") { OrgHeader(detail) }
                     }
+                    if (state.error != null) {
+                        item(key = "org-metadata-error") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "组织信息加载失败",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                TextButton(onClick = viewModel::retryMetadata) { Text("重试") }
+                            }
+                        }
+                    }
                     item(key = "org-repos-title") {
                         Text(
                             text = "可访问项目",

@@ -52,14 +52,17 @@ class OrgDetailViewModel @Inject constructor(
 
     fun retry() = load(reset = _state.value.repos.isEmpty())
 
+    /** 只补组织信息，不重拉项目列表 */
+    fun retryMetadata() = load(reset = false, withMetadata = true)
+
     fun loadMore() {
         val current = _state.value
         if (current.isLoading || current.isLoadingMore || current.endReached) return
-        if (current.reposError != null || current.error != null) return
+        if (current.reposError != null) return
         load(reset = false)
     }
 
-    private fun load(reset: Boolean) {
+    private fun load(reset: Boolean, withMetadata: Boolean = reset) {
         val snapshot = _state.value
         job?.cancel()
         val targetPage = if (reset) 1 else page + 1
@@ -69,7 +72,7 @@ class OrgDetailViewModel @Inject constructor(
             snapshot.copy(isLoadingMore = true, reposError = null)
         }
         job = viewModelScope.launch {
-            if (reset) {
+            if (withMetadata) {
                 when (val org = repository.get(snapshot.org)) {
                     is ApiResult.Success -> _state.update { it.copy(detail = org.value) }
                     is ApiResult.Failure -> _state.update {

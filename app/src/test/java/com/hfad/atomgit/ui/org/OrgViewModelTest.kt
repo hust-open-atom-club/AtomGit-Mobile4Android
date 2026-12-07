@@ -68,6 +68,21 @@ class OrgViewModelTest {
     }
 
     @Test
+    fun orgDetailKeepsPagingWhenOnlyMetadataFails() = runTest {
+        repository.orgs += ApiResult.Failure(ApiError.Forbidden)
+        repository.repoPages += ApiResult.Success(listOf(repo("acme", "a")))
+        repository.repoPages += ApiResult.Success(listOf(repo("acme", "b")))
+
+        val viewModel = OrgDetailViewModel(repository)
+        viewModel.start("acme")
+        assertEquals(ApiError.Forbidden, viewModel.state.value.error)
+
+        viewModel.loadMore()
+
+        assertEquals(listOf("a", "b"), viewModel.state.value.repos.map { it.path })
+    }
+
+    @Test
     fun orgListLoadsFirstPage() = runTest {
         repository.listPages += ApiResult.Success(
             listOf(Org(login = "acme"), Org(login = "beta", name = "Beta")),
