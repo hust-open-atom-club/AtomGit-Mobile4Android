@@ -40,7 +40,7 @@ import com.hfad.atomgit.ui.components.SkeletonOrgRow
 import com.hfad.atomgit.ui.components.pageBackgroundColor
 import androidx.compose.foundation.lazy.rememberLazyListState
 
-/** 我的组织：只列当前用户所属且可访问的组织 */
+/** 我的组织列表：只列当前用户所属且可访问的组织 */
 @Composable
 fun OrgListScreen(
     onBack: () -> Unit,
@@ -58,7 +58,7 @@ fun OrgListScreen(
             .background(pageBackgroundColor)
             .testTag("screen-org-list"),
     ) {
-        AtomTopBar(title = "我的组织", onBack = onBack, backTestTag = "org-list-back")
+        AtomTopBar(title = "组织", onBack = onBack, backTestTag = "org-list-back")
         PullToRefreshBox(
             isRefreshing = state.isLoading && state.items.isNotEmpty(),
             onRefresh = viewModel::refresh,
@@ -73,7 +73,10 @@ fun OrgListScreen(
         ) {
             val error = state.error
             when {
-                state.isLoading && state.items.isEmpty() -> SkeletonList(loadingLabel = "正在加载组织") { index ->
+                state.isLoading && state.items.isEmpty() -> SkeletonList(
+                    modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
+                    loadingLabel = "正在加载组织",
+                ) { index ->
                     SkeletonOrgRow(withDivider = index > 0)
                 }
                 error != null && state.items.isEmpty() -> CenteredMessage(
@@ -86,7 +89,7 @@ fun OrgListScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("org-list"),
-                    contentPadding = PaddingValues(bottom = 8.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
                 ) {
                     itemsIndexed(items = state.items, key = { _, org -> org.login }) { index, org ->
                         if (index > 0) {

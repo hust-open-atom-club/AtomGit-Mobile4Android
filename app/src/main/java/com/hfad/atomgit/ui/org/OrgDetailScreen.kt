@@ -81,7 +81,11 @@ fun OrgDetailScreen(
         ) {
             val error = state.error ?: state.reposError
             when {
-                state.isLoading && state.repos.isEmpty() -> Column(modifier = Modifier.fillMaxSize()) {
+                state.isLoading && state.repos.isEmpty() -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 12.dp, bottom = 24.dp),
+                ) {
                     SkeletonColumn(rowCount = 1, loadingLabel = "正在加载组织") {
                         SkeletonOrgHeader()
                     }
@@ -106,7 +110,7 @@ fun OrgDetailScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("org-repos-list"),
-                    contentPadding = PaddingValues(bottom = 8.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
                 ) {
                     state.detail?.let { detail ->
                         item(key = "org-header") { OrgHeader(detail) }
