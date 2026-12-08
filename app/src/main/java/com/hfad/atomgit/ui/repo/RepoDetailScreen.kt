@@ -28,16 +28,15 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SmallFloatingActionButton
@@ -57,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -73,10 +73,13 @@ import com.hfad.atomgit.data.model.RepoEntryKind
 import com.hfad.atomgit.data.model.RepoRef
 import com.hfad.atomgit.data.model.RepoRefKind
 import com.hfad.atomgit.data.remote.error.ApiError
+import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.CopyLinkIcon
+import com.hfad.atomgit.ui.components.OpenInWebArrow
+import com.hfad.atomgit.ui.components.copyShareLink
 import com.hfad.atomgit.ui.components.SkeletonColumn
 import com.hfad.atomgit.ui.components.SkeletonTextRow
-import com.hfad.atomgit.ui.theme.menuContainerColor
 import com.mikepenz.markdown.model.State as MarkdownState
 import com.mikepenz.markdown.model.rememberMarkdownState
 import kotlinx.coroutines.launch
@@ -130,7 +133,7 @@ internal fun RepoDetailContent(
     readmeImages: ReadmeImageLoader? = null,
 ) {
     val uriHandler = LocalUriHandler.current
-    var menuExpanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var notice by remember { mutableStateOf<String?>(null) }
     Surface(modifier = modifier.fillMaxSize().testTag("screen-repo-detail")) {
         Column {
@@ -141,25 +144,41 @@ internal fun RepoDetailContent(
                 fontWeight = FontWeight.Normal,
                 backTestTag = "repo-detail-back",
             ) {
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Outlined.MoreVert, "更多") }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, containerColor = menuContainerColor) {
-                        DropdownMenuItem(text = { Text("刷新") }, onClick = { menuExpanded = false; onRefresh() })
-                        DropdownMenuItem(
-                            text = { Text("在网页打开") }, enabled = state.detail?.htmlUrl != null,
-                            onClick = {
-                                menuExpanded = false
-                                state.detail?.htmlUrl?.let { url ->
-                                    if (url.startsWith("https://") || url.startsWith("http://")) {
-                                        runCatching { uriHandler.openUri(url) }.onFailure { notice = "无法打开网页" }
-                                    } else notice = "项目网页地址不可用"
-                                }
-                            },
-                        )
-                    }
+                val pageUrl = state.detail?.htmlUrl
+                val canOpen = pageUrl?.startsWith("https://") == true || pageUrl?.startsWith("http://") == true
+                IconButton(
+                    onClick = { copyShareLink(context, pageUrl.orEmpty()) },
+                    enabled = canOpen,
+                    modifier = Modifier.testTag("repo-copy-link"),
+                ) {
+                    Icon(CopyLinkIcon, contentDescription = "复制分享链接")
+                }
+                IconButton(
+                    onClick = {
+                        if (canOpen && pageUrl != null) {
+                            runCatching { uriHandler.openUri(pageUrl) }.onFailure { notice = "无法打开网页" }
+                        } else {
+                            notice = "项目网页地址不可用"
+                        }
+                    },
+                    enabled = canOpen,
+                    modifier = Modifier.testTag("repo-open-web"),
+                ) {
+                    Icon(OpenInWebArrow, contentDescription = "在网页打开")
                 }
             }
             val detail = state.detail
+            val refreshing = state.isLoading && detail != null
+            val pullState = rememberPullToRefreshState()
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = onRefresh,
+                state = pullState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                indicator = { AtomPullRefreshIndicator(pullState, refreshing) },
+            ) {
             when {
                 detail == null && state.isLoading -> LoadingPane()
                 detail == null && state.error != null -> ErrorPane(state.error.message("项目不存在或无权访问"), onRetryHeader)
@@ -185,14 +204,13 @@ internal fun RepoDetailContent(
                         (!state.files.loaded || !state.readme.loaded || markdown is MarkdownState.Loading)
                     ) {
                         LoadingPane()
-                        return@Column
-                    }
+                    } else {
                     if (restoring) SideEffect { restoring = false }
                     val scope = rememberCoroutineScope()
                     val showBackToTop by remember(listState) {
                         derivedStateOf { listState.firstVisibleItemIndex > 3 }
                     }
-                    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val readmeWidth = (maxWidth - 32.dp).coerceAtLeast(0.dp)
                         LazyColumn(
                             state = listState,
@@ -273,7 +291,9 @@ internal fun RepoDetailContent(
                             }
                         }
                     }
+                    }
                 }
+            }
             }
         }
     }
