@@ -37,6 +37,23 @@ class NotificationAlertsTest {
     }
 
     @Test
+    fun compactingLeavesUnpostedFreshForNextRun() {
+        val remembered = (1..MaxAlertMemory).map { "acme/demo/old-$it" }.toSet()
+        val fresh = (1..MaxAlertPosts + 1).map { item("${2000 + it}", "event") }
+        val decision = decideAlerts(
+            incoming = fresh,
+            memory = AlertMemory(baselined = true, seenKeys = remembered),
+        )
+        val postedKeys = decision.toPost.map { it.readKey }.toSet()
+        val deferred = fresh.last().readKey
+
+        assertEquals(MaxAlertPosts, decision.toPost.size)
+        assertTrue(postedKeys.all { it in decision.memory.seenKeys })
+        assertTrue(deferred !in decision.memory.seenKeys)
+        assertTrue(decision.memory.seenKeys.size <= MaxAlertMemory)
+    }
+
+    @Test
     fun titleUsesRepoAndNumber() {
         val issue = item("9", "event", target = NotificationTarget.Issue("acme", "demo", 9))
         val pull = item("8", "event", target = NotificationTarget.PullRequest("acme", "demo", 8))

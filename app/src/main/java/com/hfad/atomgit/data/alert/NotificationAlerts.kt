@@ -6,7 +6,7 @@ import com.hfad.atomgit.data.model.NotificationTarget
 /** 一次同步里最多弹出的条数，其余留到下一次。 */
 internal const val MaxAlertPosts = 8
 
-/** 记住的 id 上限。超出后只留当前未读，避免旧信被再次弹出。 */
+/** 记住的 id 上限。超出后丢掉最旧的已见记录，没弹出的新通知不记入。 */
 internal const val MaxAlertMemory = 400
 
 data class AlertMemory(
@@ -57,11 +57,14 @@ internal fun decideAlerts(
     }
     val fresh = actionable.filter { it.readKey !in memory.seenKeys }
     val posted = fresh.take(MaxAlertPosts)
-    val next = memory.seenKeys + posted.map { it.readKey }
+    val postedKeys = posted.map { it.readKey }
+    val next = memory.seenKeys + postedKeys
     val seen = if (next.size <= MaxAlertMemory) {
         next
     } else {
-        actionable.map { it.readKey }.toSet()
+        // 只保留已经见过的和这次真正弹出的。没排上的新通知留给下一次。
+        val room = (MaxAlertMemory - postedKeys.size).coerceAtLeast(0)
+        postedKeys.toSet() + memory.seenKeys.take(room)
     }
     return AlertDecision(
         toPost = posted,
