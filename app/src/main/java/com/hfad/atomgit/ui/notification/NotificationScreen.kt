@@ -27,17 +27,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -155,27 +151,7 @@ fun NotificationInbox(
     ) {
         Surface(color = colors.surface) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                AtomTopBar(title = "通知") {
-                    Box {
-                        var menuExpanded by remember { mutableStateOf(false) }
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            containerColor = colors.surface,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("刷新") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onRefresh()
-                                },
-                            )
-                        }
-                    }
-                }
+                AtomTopBar(title = "通知")
                 FilterRow(
                     state = state,
                     onToggleImportant = onToggleImportant,

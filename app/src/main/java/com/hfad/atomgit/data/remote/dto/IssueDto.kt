@@ -47,3 +47,13 @@ data class IssueCommentDto(
 data class CommentBody(
     val body: String,
 )
+
+/**
+ * 更新 Issue。`repo` 和 `title` 必填。关闭时 [state] 用 `close`，不是 `closed`。
+ */
+@Serializable
+data class UpdateIssueBody(
+    val repo: String,
+    val title: String,
+    val state: String,
+)

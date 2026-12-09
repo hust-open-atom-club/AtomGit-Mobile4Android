@@ -174,6 +174,31 @@ class IssueRepositoryTest {
         assertTrue(result is ApiResult.Failure)
         assertEquals(0, fixture.server.requestCount)
     }
+
+    @Test
+    fun close_patchesCloseOnOwnerPathWithRepoAndTitle() = runTest {
+        fixture.server.enqueue(MockResponse().setResponseCode(200).setBody(ISSUE_JSON))
+
+        val result = repository.close("acme", "demo", 3, " 标题 ")
+
+        assertEquals(ApiResult.Success(Unit), result)
+        val recorded = fixture.server.takeRequest()
+        assertEquals("PATCH", recorded.method)
+        assertEquals("/api/v5/repos/acme/issues/3", recorded.path)
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"repo\":\"demo\""))
+        assertTrue(body.contains("\"title\":\"标题\""))
+        assertTrue(body.contains("\"state\":\"close\""))
+        assertTrue(!body.contains("\"state\":\"closed\""))
+    }
+
+    @Test
+    fun close_blankTitle_doesNotCallServer() = runTest {
+        val result = repository.close("acme", "demo", 3, "  ")
+
+        assertTrue(result is ApiResult.Failure)
+        assertEquals(0, fixture.server.requestCount)
+    }
 }
 
 private fun <T> ApiResult<T>.valueOrFail(): T = when (this) {

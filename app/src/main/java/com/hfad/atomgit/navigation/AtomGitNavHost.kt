@@ -35,6 +35,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hfad.atomgit.ui.notification.NotificationSyncViewModel
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -87,6 +91,21 @@ fun AtomGitNavHost(
 ) {
     val navState = rememberTabNavState()
     val listStates = rememberTabListStates()
+    val notificationSync: NotificationSyncViewModel = hiltViewModel()
+    val pendingNotification by notificationSync.opener.pending.collectAsStateWithLifecycle()
+    LifecycleStartEffect(Unit) {
+        notificationSync.onForeground()
+        onStopOrDispose { }
+    }
+    LaunchedEffect(pendingNotification) {
+        val route = pendingNotification ?: return@LaunchedEffect
+        when (route) {
+            is IssueDetailRoute, is PullDetailRoute -> navState.push(route)
+            NotificationRoute -> navState.select(TopLevelTab.Notification)
+            else -> Unit
+        }
+        notificationSync.opener.consume()
+    }
 
     val currentEntry = navState.currentStack.lastOrNull()
 

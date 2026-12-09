@@ -7,6 +7,7 @@ import com.hfad.atomgit.data.model.IssueDetail
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.IssueRepository
+import com.hfad.atomgit.data.repository.TodoListRefresh
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -23,6 +24,9 @@ internal const val IssueCommentPageSize = 30
 
 private const val SyncRereadFailed = "Issue 回读失败，完成状态尚待同步"
 private const val SyncCommentUncertain = "评论结果不确定，请刷新确认后再发送"
+internal const val IssueCloseUnconfirmed = "操作已返回，但回读仍未确认状态变化"
+internal const val IssueCloseUncertain = "关闭结果不确定，请刷新确认后再试"
+internal const val IssueCloseMissingTitle = "缺少标题，无法关闭"
 
 data class IssueDetailUiState(
     val owner: String = "",
@@ -36,9 +40,12 @@ data class IssueDetailUiState(
     val isLoading: Boolean = false,
     val isLoadingComments: Boolean = false,
     val isPosting: Boolean = false,
+    val isClosing: Boolean = false,
     val error: ApiError? = null,
     val commentsError: ApiError? = null,
     val postError: ApiError? = null,
+    val closeError: ApiError? = null,
+    val closeNotice: String? = null,
     /** 写成功后的回读没能确认时保留原内容，并说明尚待同步。 */
     val syncMessage: String? = null,
 )
@@ -47,6 +54,7 @@ data class IssueDetailUiState(
 class IssueDetailViewModel @Inject constructor(
     private val repository: IssueRepository,
     private val accountSource: CurrentAccountSource,
+    private val listRefresh: TodoListRefresh,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(IssueDetailUiState())
@@ -120,7 +128,7 @@ class IssueDetailViewModel @Inject constructor(
     fun postComment() {
         val current = _state.value
         val body = current.draft.trim()
-        if (body.isEmpty() || current.isPosting || current.issue == null) return
+        if (body.isEmpty() || current.isPosting || current.isClosing || current.issue == null) return
         _state.update { it.copy(isPosting = true, postError = null) }
         viewModelScope.launch {
             when (val result = repository.createComment(current.owner, current.repo, current.number, body)) {
@@ -145,9 +153,43 @@ class IssueDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 关闭成功只表示请求返回。是否真的关掉以回读到的 [IssueDetail.state] 为准。
+     * 标题缺失不发请求。
+     */
+    fun close() {
+        val current = _state.value
+        val issue = current.issue ?: return
+        if (issue.isClosed() || current.isClosing || current.isPosting) return
+        val title = issue.title?.trim().orEmpty()
+        if (title.isEmpty()) {
+            _state.update { it.copy(closeNotice = IssueCloseMissingTitle, closeError = null) }
+            return
+        }
+        _state.update { it.copy(isClosing = true, closeError = null, closeNotice = null, syncMessage = null) }
+        viewModelScope.launch {
+            when (val write = repository.close(current.owner, current.repo, current.number, title)) {
+                is ApiResult.Success -> finishClose()
+                is ApiResult.Failure -> if (write.error == ApiError.WriteUncertain) {
+                    confirmUncertainClose()
+                } else {
+                    _state.update { it.copy(isClosing = false, closeError = write.error) }
+                }
+            }
+        }
+    }
+
     private suspend fun load() {
         val current = _state.value
-        _state.update { it.copy(isLoading = true, error = null, commentsError = null) }
+        _state.update {
+            it.copy(
+                isLoading = true,
+                error = null,
+                commentsError = null,
+                closeError = null,
+                closeNotice = null,
+            )
+        }
         coroutineScope {
             val issueDeferred = async { repository.get(current.owner, current.repo, current.number) }
             val commentsDeferred = async {
@@ -192,6 +234,50 @@ class IssueDetailViewModel @Inject constructor(
             }
             is ApiResult.Failure -> _state.update {
                 it.copy(isLoadingComments = false, commentsError = result.error)
+            }
+        }
+    }
+
+    private suspend fun finishClose() {
+        when (val reread = repository.get(_state.value.owner, _state.value.repo, _state.value.number)) {
+            is ApiResult.Success -> {
+                _state.update {
+                    it.copy(
+                        isClosing = false,
+                        issue = reread.value,
+                        error = null,
+                        syncMessage = null,
+                        closeError = null,
+                        closeNotice = if (reread.value.isClosed()) null else IssueCloseUnconfirmed,
+                    )
+                }
+                listRefresh.markStale()
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(isClosing = false, syncMessage = SyncRereadFailed) }
+                listRefresh.markStale()
+            }
+        }
+    }
+
+    private suspend fun confirmUncertainClose() {
+        when (val reread = repository.get(_state.value.owner, _state.value.repo, _state.value.number)) {
+            is ApiResult.Success -> {
+                val closed = reread.value.isClosed()
+                _state.update {
+                    it.copy(
+                        isClosing = false,
+                        issue = reread.value,
+                        closeError = null,
+                        closeNotice = null,
+                        syncMessage = if (closed) null else IssueCloseUncertain,
+                    )
+                }
+                listRefresh.markStale()
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(isClosing = false, syncMessage = IssueCloseUncertain) }
+                listRefresh.markStale()
             }
         }
     }

@@ -24,6 +24,9 @@ data class IssueDetail(
 ) {
     val authorLabel: String
         get() = authorName.displayName() ?: authorLogin.displayName() ?: "未知用户"
+
+    /** 英文完成态为 closed。业务态「待办的」不能当成还开着。 */
+    fun isClosed(): Boolean = state?.trim()?.equals("closed", ignoreCase = true) == true
 }
 
 data class IssueComment(

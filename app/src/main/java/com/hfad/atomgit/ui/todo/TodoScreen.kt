@@ -367,8 +367,8 @@ private fun TodoSource.chipLabel(): String = when (this) {
     TodoSource.AssignedIssues -> "指派给我"
     TodoSource.NeedMyApprove -> "待批准"
     TodoSource.NeedMyReview -> "待评审"
-    TodoSource.CreatedIssues -> "我创建的"
-    TodoSource.CreatedPulls -> "我发起的"
+    TodoSource.CreatedIssues -> "我的 Issue"
+    TodoSource.CreatedPulls -> "我的 PR"
 }
 
 private fun TodoSource.emptyMessage(): String = when (this) {

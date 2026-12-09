@@ -4,18 +4,19 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,7 +24,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -31,23 +35,20 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Create
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,17 +60,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,18 +77,15 @@ import com.hfad.atomgit.data.model.IssueDetail
 import com.hfad.atomgit.data.model.IssueLabel
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.navigation.IssueDetailRoute
+import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.CopyLinkIcon
+import com.hfad.atomgit.ui.components.OpenInWebArrow
+import com.hfad.atomgit.ui.components.copyShareLink
 import com.hfad.atomgit.ui.components.Avatar
-import com.hfad.atomgit.ui.components.M3CardPadding
 import com.hfad.atomgit.ui.components.M3LowCard
-import com.hfad.atomgit.ui.components.M3RaisedCard
 import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.data.repository.mapping.parseNotificationTime
-import com.hfad.atomgit.ui.theme.AccentBlue
-import com.hfad.atomgit.ui.theme.AccentBlueBright
-import com.hfad.atomgit.ui.theme.AccentBlueContainer
-import com.hfad.atomgit.ui.theme.AccentBlueContainerDark
-import com.hfad.atomgit.ui.theme.menuContainerColor
 import com.hfad.atomgit.ui.theme.accentPalette
 import com.hfad.atomgit.ui.theme.dangerPalette
 import com.hfad.atomgit.ui.theme.mergedPalette
@@ -120,6 +116,7 @@ fun IssueDetailScreen(
         onLoadMoreComments = viewModel::loadMoreComments,
         onDraftChange = viewModel::updateDraft,
         onPostComment = viewModel::postComment,
+        onClose = viewModel::close,
         commentId = route.commentId,
         modifier = modifier,
     )
@@ -136,6 +133,7 @@ internal fun IssueDetailContent(
     onLoadMoreComments: () -> Unit,
     onDraftChange: (String) -> Unit,
     onPostComment: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
     commentId: Long? = null,
 ) {
@@ -144,6 +142,14 @@ internal fun IssueDetailContent(
     var locationHandled by remember(state.owner, state.repo, state.number, commentId) { mutableStateOf(false) }
     var highlightedCommentId by remember { mutableStateOf<Long?>(null) }
     val commentHighlight = remember { Animatable(0f) }
+    val context = LocalContext.current
+    val reduceMotion = remember {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
     val location = issueCommentLocation(state, commentId)
     LaunchedEffect(location, locationHandled, commentId) {
         if (locationHandled) return@LaunchedEffect
@@ -151,11 +157,15 @@ internal fun IssueDetailContent(
             is IssueCommentLocation.Found -> {
                 snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > location.itemIndex }
                 try {
-                    val durationScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-                    withContext(object : MotionDurationScale {
-                        override val scaleFactor = durationScale * 2.5f
-                    }) {
-                        listState.animateScrollToItem(location.itemIndex)
+                    if (reduceMotion) {
+                        listState.scrollToItem(location.itemIndex)
+                    } else {
+                        val durationScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                        withContext(object : MotionDurationScale {
+                            override val scaleFactor = durationScale * 2.5f
+                        }) {
+                            listState.animateScrollToItem(location.itemIndex)
+                        }
                     }
                     highlightedCommentId = commentId
                 } finally {
@@ -167,29 +177,21 @@ internal fun IssueDetailContent(
         }
     }
     LaunchedEffect(highlightedCommentId) {
+        val target = highlightedCommentId ?: return@LaunchedEffect
         commentHighlight.snapTo(0f)
-        if (highlightedCommentId != null) {
+        if (!reduceMotion) {
             repeat(2) {
                 commentHighlight.animateTo(1f, tween(220))
                 delay(80.milliseconds)
                 commentHighlight.animateTo(0f, tween(380))
                 delay(120.milliseconds)
             }
-            highlightedCommentId = null
         }
+        if (highlightedCommentId == target) highlightedCommentId = null
     }
-    var menuExpanded by remember { mutableStateOf(false) }
-    var commentSheetOpen by remember { mutableStateOf(false) }
+    var confirmClose by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val commentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pageUrl = issuePageUrl(state.issue?.htmlUrl, state.owner, state.repo, state.number)
-    var wasPosting by remember { mutableStateOf(false) }
-    LaunchedEffect(state.isPosting) {
-        if (wasPosting && !state.isPosting && state.postError == null && state.draft.isEmpty()) {
-            commentSheetOpen = false
-        }
-        wasPosting = state.isPosting
-    }
 
     Column(
         modifier = modifier
@@ -198,16 +200,12 @@ internal fun IssueDetailContent(
             .testTag("screen-issue-detail"),
     ) {
         IssueTopBar(
-            menuExpanded = menuExpanded,
+            pageUrl = pageUrl,
+            canClose = state.issue?.isClosed() == false && !state.isPosting,
+            closing = state.isClosing,
             onBack = onBack,
-            onShare = { openIssuePage(uriHandler, pageUrl) { notice = it } },
-            onMenuToggle = { menuExpanded = !menuExpanded },
-            onDismissMenu = { menuExpanded = false },
-            onRefresh = onRefresh,
-            onOpenWeb = {
-                menuExpanded = false
-                openIssuePage(uriHandler, pageUrl) { notice = it }
-            },
+            onOpenWeb = { openIssuePage(uriHandler, pageUrl) { notice = it } },
+            onClose = { confirmClose = true },
         )
         if (!locationHandled && commentId != null && state.issue != null) {
             val locationMessage = when {
@@ -230,6 +228,17 @@ internal fun IssueDetailContent(
                 }
             }
         }
+        val refreshing = state.isLoading && state.issue != null
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            indicator = { AtomPullRefreshIndicator(pullState, refreshing) },
+        ) {
         when {
             state.issue == null && state.isLoading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -257,11 +266,11 @@ internal fun IssueDetailContent(
             state.issue != null -> {
                 val issue = state.issue
                 val nowMillis = remember { System.currentTimeMillis() }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 96.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         state.syncMessage?.let { message ->
                             item(key = "sync") {
@@ -341,31 +350,37 @@ internal fun IssueDetailContent(
                             }
                         }
                         item(key = "issue-journey") {
-                            IssueJourneyPanel(issue = issue, comments = state.comments, nowMillis = nowMillis)
+                            IssueJourneyPanel(issue = issue, nowMillis = nowMillis)
                         }
                     }
-                    CommentFab(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 20.dp),
-                        onClick = { commentSheetOpen = true },
-                    )
                 }
             }
         }
-    }
-    if (commentSheetOpen && state.issue != null) {
-        ModalBottomSheet(
-            onDismissRequest = { commentSheetOpen = false },
-            sheetState = commentSheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-                Text(
-                    text = "发表评论",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
+        }
+        val loaded = state.issue != null
+        if (loaded) {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                state.closeNotice?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("issue-close-notice"),
+                    )
+                }
+                state.closeError?.let { error ->
+                    Text(
+                        text = error.closeMessage(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("issue-close-error"),
+                    )
+                }
                 CommentComposer(
                     draft = state.draft,
                     posting = state.isPosting,
@@ -375,6 +390,27 @@ internal fun IssueDetailContent(
                 )
             }
         }
+    }
+    if (confirmClose) {
+        AlertDialog(
+            onDismissRequest = { confirmClose = false },
+            title = { Text("关闭 Issue") },
+            text = { Text("关闭后它不再出现在打开的待办里。这不会删除讨论记录。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClose = false
+                        onClose()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("关闭") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClose = false }) { Text("取消") }
+            },
+        )
     }
     notice?.let { text ->
         AlertDialog(
@@ -389,39 +425,49 @@ internal fun IssueDetailContent(
 
 @Composable
 private fun IssueTopBar(
-    menuExpanded: Boolean,
+    pageUrl: String,
+    canClose: Boolean,
+    closing: Boolean,
     onBack: () -> Unit,
-    onShare: () -> Unit,
-    onMenuToggle: () -> Unit,
-    onDismissMenu: () -> Unit,
-    onRefresh: () -> Unit,
     onOpenWeb: () -> Unit,
+    onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     AtomTopBar(onBack = onBack, backTestTag = "issue-detail-back") {
-        IconButton(onClick = onShare) {
-            Icon(Icons.Outlined.Share, contentDescription = "分享")
-        }
-        Box {
-            IconButton(onClick = onMenuToggle) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = onDismissMenu,
-                containerColor = menuContainerColor,
+        if (canClose) {
+            TextButton(
+                onClick = onClose,
+                enabled = !closing,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("issue-close"),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
             ) {
-                DropdownMenuItem(
-                    text = { Text("刷新") },
-                    onClick = {
-                        onDismissMenu()
-                        onRefresh()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("在网页打开") },
-                    onClick = onOpenWeb,
-                )
+                if (closing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.error,
+                    )
+                } else {
+                    Text("关闭", style = MaterialTheme.typography.labelLarge)
+                }
             }
+        }
+        IconButton(
+            onClick = { copyShareLink(context, pageUrl) },
+            enabled = pageUrl.startsWith("http"),
+            modifier = Modifier.testTag("issue-copy-link"),
+        ) {
+            Icon(CopyLinkIcon, contentDescription = "复制分享链接")
+        }
+        IconButton(
+            onClick = onOpenWeb,
+            modifier = Modifier.testTag("issue-open-web-icon"),
+        ) {
+            Icon(OpenInWebArrow, contentDescription = "在网页打开")
         }
     }
 }
@@ -441,9 +487,9 @@ private fun IssueHeader(
     ) {
         IssueRepoRow(issue, owner, repo)
         Text(
-            text = issueNumberedTitle(issue),
+            text = issue.title?.trim()?.takeIf { it.isNotEmpty() } ?: "#${issue.number}",
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
         )
         IssueStatusRow(issue)
         IssueAuthorRow(issue, nowMillis)
@@ -464,7 +510,7 @@ private fun IssueBodyPanel(body: String?) {
         IssueMarkdownContent(
             content = body,
             placeholder = "（无描述）",
-            modifier = Modifier.padding(M3CardPadding),
+            modifier = Modifier.padding(16.dp),
         )
     }
 }
@@ -475,8 +521,9 @@ private fun IssueCommentsSectionTitle(count: Int) {
     Text(
         text = label,
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { heading() },
     )
 }
 
@@ -487,6 +534,7 @@ private fun IssueStatusRow(issue: IssueDetail) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         issue.displayStateLabel()?.let { label ->
             val closed = label.contains("关闭")
@@ -520,10 +568,14 @@ private fun IssueRepoRow(issue: IssueDetail, owner: String, repo: String) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.testTag("issue-repo-row"),
     ) {
-        Avatar(name = repoLabel, avatarUrl = issue.repoAvatarUrl, size = 22.dp)
+        Avatar(name = repoLabel, avatarUrl = issue.repoAvatarUrl, size = 28.dp)
         Text(
-            text = repoLabel,
-            style = MaterialTheme.typography.bodyMedium,
+            text = if (issue.title?.isNotBlank() == true) {
+                "$repoLabel  #${issue.number}"
+            } else {
+                repoLabel
+            },
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -533,18 +585,10 @@ private fun IssueRepoRow(issue: IssueDetail, owner: String, repo: String) {
 
 @Composable
 private fun IssueLabelChip(label: IssueLabel, dark: Boolean) {
+    val colors = MaterialTheme.colorScheme
     val parsed = parseLabelColor(label.color, dark)
-    val (bg, fg) = parsed ?: if (dark) {
-        AccentBlueContainerDark to AccentBlueBright
-    } else {
-        AccentBlueContainer to AccentBlue
-    }
+    val (bg, fg) = parsed ?: (colors.primaryContainer to colors.onPrimaryContainer)
     StatusChip(text = label.name, background = bg, foreground = fg)
-}
-
-private fun issueNumberedTitle(issue: IssueDetail): String {
-    val title = issue.title?.trim().orEmpty()
-    return if (title.isEmpty()) "#${issue.number}" else "$title #${issue.number}"
 }
 
 private enum class IssueJourneyKind {
@@ -561,12 +605,11 @@ private data class IssueJourneyEvent(
     val kind: IssueJourneyKind,
     val actorLogin: String,
     val labels: List<IssueLabel> = emptyList(),
-    val cardText: String? = null,
     val detailLine: String? = null,
     val issueNumber: Int? = null,
 )
 
-private fun buildIssueJourney(issue: IssueDetail, comments: List<IssueComment>): List<IssueJourneyEvent> {
+private fun buildIssueJourney(issue: IssueDetail): List<IssueJourneyEvent> {
     val events = mutableListOf<IssueJourneyEvent>()
     val created = parseNotificationTime(issue.createdAt)
     val createdAuthor = issue.authorLogin?.takeIf { it.isNotBlank() } ?: issue.authorLabel
@@ -586,23 +629,6 @@ private fun buildIssueJourney(issue: IssueDetail, comments: List<IssueComment>):
                 labels = issue.labels,
             )
         }
-    }
-    comments.forEach { comment ->
-        val millis = parseNotificationTime(comment.createdAt) ?: return@forEach
-        val author = comment.authorLogin?.takeIf { it.isNotBlank() } ?: comment.authorLabel
-        val preview = comment.body
-            ?.lineSequence()
-            ?.firstOrNull()
-            ?.trim()
-            ?.take(160)
-            ?.takeIf { it.isNotEmpty() }
-        events += IssueJourneyEvent(
-            millis = millis,
-            rawAt = comment.createdAt,
-            kind = IssueJourneyKind.Commented,
-            actorLogin = author,
-            cardText = preview,
-        )
     }
     val updated = parseNotificationTime(issue.updatedAt)
     if (updated != null && updated != created) {
@@ -636,10 +662,9 @@ private fun buildIssueJourney(issue: IssueDetail, comments: List<IssueComment>):
 @Composable
 private fun IssueJourneyPanel(
     issue: IssueDetail,
-    comments: List<IssueComment>,
     nowMillis: Long,
 ) {
-    val events = remember(issue, comments) { buildIssueJourney(issue, comments) }
+    val events = remember(issue) { buildIssueJourney(issue) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val panelBackground = MaterialTheme.colorScheme.surfaceContainerLow
     Column(
@@ -653,9 +678,9 @@ private fun IssueJourneyPanel(
         Text(
             text = "历程",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         if (events.isEmpty()) {
             Text(
                 text = "暂无历程记录",
@@ -683,28 +708,25 @@ private fun JourneyTimelineRow(
     dark: Boolean,
 ) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant
-    val connectorHeight = when {
-        event.cardText != null -> 72.dp
-        event.kind == IssueJourneyKind.LabelsAdded && event.labels.size > 1 -> 56.dp
-        event.detailLine != null -> 56.dp
-        else -> 36.dp
-    }
     Row(
         Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .padding(vertical = 4.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(32.dp),
+            modifier = Modifier
+                .width(32.dp)
+                .fillMaxHeight(),
         ) {
-            JourneyEventIcon(kind = event.kind, dark = dark)
+            JourneyEventIcon(kind = event.kind)
             if (showConnector) {
                 Box(
                     Modifier
                         .padding(top = 4.dp)
                         .width(2.dp)
-                        .height(connectorHeight)
+                        .weight(1f)
                         .background(lineColor),
                 )
             }
@@ -719,8 +741,8 @@ private fun JourneyTimelineRow(
             when (event.kind) {
                 IssueJourneyKind.LabelsAdded -> {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         JourneyActorActionText(
@@ -746,24 +768,6 @@ private fun JourneyTimelineRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            event.cardText?.let { preview ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = if (dark) 0.dp else 1.dp,
-                    tonalElevation = if (dark) 2.dp else 0.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = preview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
             Text(
                 text = formatIssueDisplayTime(event.rawAt, nowMillis)
                     ?: formatJourneyTimestamp(event.millis),
@@ -776,33 +780,33 @@ private fun JourneyTimelineRow(
 
 @Composable
 private fun JourneyActorActionText(actorLogin: String, action: String) {
-    Text(
-        text = buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                append(actorLogin)
-            }
-            append(" ")
-            append(action)
-        },
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = actorLogin,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = action,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }
 
 @Composable
-private fun JourneyEventIcon(kind: IssueJourneyKind, dark: Boolean) {
+private fun JourneyEventIcon(kind: IssueJourneyKind) {
     val purpleClose = kind == IssueJourneyKind.Closed
     val (icon, tint) = when (kind) {
         IssueJourneyKind.Created -> Icons.Outlined.Add to MaterialTheme.colorScheme.onSurfaceVariant
         IssueJourneyKind.LabelsAdded -> Icons.Outlined.Star to MaterialTheme.colorScheme.onSurfaceVariant
         IssueJourneyKind.Commented -> Icons.Outlined.Create to MaterialTheme.colorScheme.onSurfaceVariant
         IssueJourneyKind.Updated -> Icons.Outlined.Create to MaterialTheme.colorScheme.onSurfaceVariant
-        IssueJourneyKind.Closed -> Icons.Outlined.CheckCircle to Color.White
+        IssueJourneyKind.Closed -> Icons.Outlined.CheckCircle to mergedPalette().second
     }
     val background = when {
-        purpleClose -> mergedPalette().second
-        dark -> MaterialTheme.colorScheme.surface
-        else -> Color.White
+        purpleClose -> mergedPalette().first
+        else -> MaterialTheme.colorScheme.surface
     }
     Box(
         Modifier
@@ -870,36 +874,35 @@ private fun parseLabelColor(raw: String?, dark: Boolean): Pair<Color, Color>? {
 private fun IssueAuthorRow(issue: IssueDetail, nowMillis: Long) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Avatar(
             name = issue.authorLabel,
             avatarUrl = issue.authorAvatarUrl,
-            size = 36.dp,
+            size = 40.dp,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+            val login = issue.authorLogin?.takeIf { it.isNotBlank() }
+            val displayName = issue.authorName?.takeIf { it.isNotBlank() && it != login }
             Text(
-                text = issue.authorLogin ?: issue.authorLabel,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                text = displayName ?: login ?: issue.authorLabel,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = "发起了 Issue",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IssueTimeText(
-                raw = issue.createdAt,
-                nowMillis = nowMillis,
-                modifier = Modifier.testTag("issue-created-at"),
-            )
-            issue.authorName?.takeIf { it.isNotBlank() && it != issue.authorLogin }?.let { name ->
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (displayName != null && login != null) {
+                    Text(
+                        text = "@$login · ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                IssueTimeText(
+                    raw = issue.createdAt,
+                    nowMillis = nowMillis,
+                    modifier = Modifier.testTag("issue-created-at"),
                 )
             }
         }
@@ -914,80 +917,98 @@ private fun CommentTimelineRow(
     highlightProgress: Float = 0f,
 ) {
     val colors = MaterialTheme.colorScheme
+    val rail = colors.outlineVariant
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag("issue-comment-${comment.id}")
+            .drawBehind {
+                if (!showConnector || size.height <= 0f) return@drawBehind
+                val x = 16.dp.toPx()
+                val y = 40.dp.toPx()
+                drawLine(
+                    color = rail,
+                    start = Offset(x, y),
+                    end = Offset(x, size.height),
+                    strokeWidth = 2.dp.toPx(),
+                )
+            }
             .then(
                 if (highlightProgress > 0f) Modifier
-                    .background(colors.primaryContainer.copy(alpha = 0.35f * highlightProgress), RoundedCornerShape(8.dp))
-                    .border(1.dp, colors.primary.copy(alpha = 0.5f * highlightProgress), RoundedCornerShape(8.dp))
+                    .background(colors.primaryContainer.copy(alpha = 0.35f * highlightProgress), MaterialTheme.shapes.small)
+                    .border(1.dp, colors.primary.copy(alpha = 0.5f * highlightProgress), MaterialTheme.shapes.small)
                 else Modifier,
             ),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Avatar(
                 name = comment.authorLabel,
                 avatarUrl = comment.authorAvatarUrl,
-                size = 36.dp,
+                size = 32.dp,
             )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = comment.authorLogin ?: comment.authorLabel,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IssueTimeText(
-                        raw = comment.createdAt,
-                        nowMillis = nowMillis,
-                        modifier = Modifier.testTag("comment-created-at"),
-                    )
-                }
-                M3RaisedCard(Modifier.fillMaxWidth()) {
-                    IssueMarkdownContent(
-                        content = comment.body,
-                        placeholder = "（无内容）",
-                        compact = true,
-                        modifier = Modifier.padding(M3CardPadding),
-                    )
-                }
+                Text(
+                    text = comment.authorLogin ?: comment.authorLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IssueTimeText(
+                    raw = comment.createdAt,
+                    nowMillis = nowMillis,
+                    modifier = Modifier.testTag("comment-created-at"),
+                )
+                IssueMarkdownContent(
+                    content = comment.body,
+                    placeholder = "（无内容）",
+                    compact = true,
+                )
             }
-        }
-        if (showConnector) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 46.dp, top = 14.dp),
-                color = colors.outlineVariant.copy(alpha = 0.6f),
-            )
         }
     }
 }
 
 @Composable
-private fun CommentFab(
+private fun SendCommentButton(
+    enabled: Boolean,
+    posting: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    ExtendedFloatingActionButton(
+    FilledIconButton(
         onClick = onClick,
-        modifier = modifier.testTag("issue-comment-fab"),
-        containerColor = colors.primaryContainer,
-        contentColor = colors.onPrimaryContainer,
-        icon = {
-            Icon(
-                imageVector = Icons.Outlined.Create,
-                contentDescription = null,
+        enabled = enabled,
+        modifier = Modifier
+            .size(48.dp)
+            .testTag("issue-comment-send"),
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = colors.primary,
+            contentColor = colors.onPrimary,
+            disabledContainerColor = colors.surfaceVariant,
+            disabledContentColor = colors.onSurfaceVariant,
+        ),
+    ) {
+        if (posting) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = if (enabled) colors.onPrimary else colors.onSurfaceVariant,
+                strokeWidth = 2.dp,
             )
-        },
-        text = { Text("评论") },
-    )
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Send,
+                contentDescription = "发送",
+            )
+        }
+    }
 }
 
 @Composable
@@ -1000,7 +1021,7 @@ private fun CommentComposer(
 ) {
     val colors = MaterialTheme.colorScheme
     val canSend = draft.isNotBlank() && !posting
-    val fieldShape = RoundedCornerShape(22.dp)
+    val fieldShape = MaterialTheme.shapes.extraLarge
     Column(Modifier.fillMaxWidth()) {
         error?.let {
             Text(
@@ -1013,12 +1034,9 @@ private fun CommentComposer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .clip(fieldShape)
-                .border(1.dp, colors.outline, fieldShape)
-                .background(colors.surfaceVariant)
-                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.Bottom,
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             BasicTextField(
                 value = draft,
@@ -1026,10 +1044,12 @@ private fun CommentComposer(
                 enabled = !posting,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(top = 8.dp, bottom = 8.dp, end = 8.dp)
+                    .clip(fieldShape)
+                    .background(colors.surfaceContainerLow)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("issue-comment-input"),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                cursorBrush = SolidColor(AccentBlue),
+                cursorBrush = SolidColor(colors.primary),
                 maxLines = 8,
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
@@ -1045,50 +1065,6 @@ private fun CommentComposer(
                 },
             )
             SendCommentButton(enabled = canSend, posting = posting, onClick = onPost)
-        }
-    }
-}
-
-@Composable
-private fun SendCommentButton(
-    enabled: Boolean,
-    posting: Boolean,
-    onClick: () -> Unit,
-) {
-    val active = enabled || posting
-    Box(
-        modifier = Modifier
-            .padding(bottom = 2.dp)
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(if (active) AccentBlue else Color.Transparent)
-            .then(
-                if (enabled) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onClick,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .testTag("issue-comment-send"),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (posting) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                color = Color.White,
-                strokeWidth = 2.dp,
-            )
-        } else {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Send,
-                contentDescription = "发送",
-                tint = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }
@@ -1115,9 +1091,9 @@ private fun StatusChip(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(background)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -1132,7 +1108,6 @@ private fun StatusChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
             color = foreground,
         )
     }
@@ -1190,6 +1165,14 @@ private fun ApiError.commentsMessage(): String = when (this) {
     ApiError.Network -> "网络连接失败"
     ApiError.Unauthorized -> "登录状态已失效"
     else -> "评论加载失败"
+}
+
+private fun ApiError.closeMessage(): String = when (this) {
+    ApiError.Forbidden -> "没有权限执行这个操作"
+    ApiError.Unauthorized -> "登录状态已失效"
+    ApiError.NotFound -> "Issue 不存在或已删除"
+    ApiError.Network -> "网络连接失败"
+    else -> "关闭失败，请重试"
 }
 
 private fun ApiError.commentPostMessage(): String = when (this) {

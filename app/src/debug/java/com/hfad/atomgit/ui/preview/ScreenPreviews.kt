@@ -303,6 +303,7 @@ private fun IssueDetailPreview() {
             onLoadMoreComments = {},
             onDraftChange = {},
             onPostComment = {},
+            onClose = {},
         )
     }
 }

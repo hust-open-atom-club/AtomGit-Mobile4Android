@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -27,13 +26,10 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Create
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
@@ -45,6 +41,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -67,7 +66,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,7 +80,11 @@ import com.hfad.atomgit.data.model.PullParticipant
 import com.hfad.atomgit.data.model.PullStatus
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.navigation.PullDetailRoute
+import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
+import com.hfad.atomgit.ui.components.CopyLinkIcon
+import com.hfad.atomgit.ui.components.OpenInWebArrow
+import com.hfad.atomgit.ui.components.copyShareLink
 import com.hfad.atomgit.ui.components.Avatar
 import com.hfad.atomgit.ui.components.CodeBlock
 import com.hfad.atomgit.ui.components.M3CardPadding
@@ -90,11 +92,9 @@ import com.hfad.atomgit.ui.components.M3LowCard
 import com.hfad.atomgit.ui.components.pageBackgroundColor
 import com.hfad.atomgit.ui.issue.IssueMarkdownContent
 import com.hfad.atomgit.ui.issue.IssueTimeText
-import com.hfad.atomgit.ui.theme.AccentBlue
 import com.hfad.atomgit.ui.theme.accentPalette
 import com.hfad.atomgit.ui.theme.dangerPalette
 import com.hfad.atomgit.ui.theme.mergedPalette
-import com.hfad.atomgit.ui.theme.menuContainerColor
 import com.hfad.atomgit.ui.theme.successPalette
 
 private const val MaxPreviewLines = 80
@@ -149,7 +149,6 @@ internal fun PullDetailContent(
 ) {
     val uriHandler = LocalUriHandler.current
     val pageUrl = pullPageUrl(state.pull?.htmlUrl, state.owner, state.repo, state.number)
-    var menuExpanded by remember { mutableStateOf(false) }
     var commentSheetOpen by remember { mutableStateOf(false) }
     var confirmMerge by remember { mutableStateOf(false) }
     var confirmClose by remember { mutableStateOf(false) }
@@ -175,26 +174,23 @@ internal fun PullDetailContent(
         val open = state.pull?.status == PullStatus.Open
         val busy = state.isActing || state.isPosting
         PullTopBar(
-            menuExpanded = menuExpanded,
-            canClose = open,
-            closeEnabled = !busy,
+            pageUrl = pageUrl,
+            canClose = open && !busy,
             onBack = onBack,
-            onMenuToggle = { menuExpanded = !menuExpanded },
-            onDismissMenu = { menuExpanded = false },
-            onRefresh = {
-                menuExpanded = false
-                onRefresh()
-            },
-            onOpenWeb = {
-                menuExpanded = false
-                openWeb(pageUrl)
-            },
-            onClose = {
-                menuExpanded = false
-                confirmClose = true
-            },
+            onOpenWeb = { openWeb(pageUrl) },
+            onClose = { confirmClose = true },
         )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        val refreshing = state.isLoading && state.pull != null
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            indicator = { AtomPullRefreshIndicator(pullState, refreshing) },
+        ) {
             when {
                 state.pull == null && state.isLoading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -442,39 +438,42 @@ private fun PullBody(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PullTopBar(
-    menuExpanded: Boolean,
+    pageUrl: String,
     canClose: Boolean,
-    closeEnabled: Boolean,
     onBack: () -> Unit,
-    onMenuToggle: () -> Unit,
-    onDismissMenu: () -> Unit,
-    onRefresh: () -> Unit,
     onOpenWeb: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     AtomTopBar(
         backTestTag = "pull-detail-back",
         onBack = onBack,
         actions = {
-            Box {
-                IconButton(onClick = onMenuToggle) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "更多")
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = onDismissMenu,
-                    containerColor = menuContainerColor,
+            if (canClose) {
+                TextButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("pull-close"),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                 ) {
-                    DropdownMenuItem(text = { Text("刷新") }, onClick = onRefresh)
-                    DropdownMenuItem(text = { Text("在网页打开") }, onClick = onOpenWeb)
-                    if (canClose) {
-                        DropdownMenuItem(
-                            text = { Text("关闭", color = MaterialTheme.colorScheme.error) },
-                            enabled = closeEnabled,
-                            onClick = onClose,
-                        )
-                    }
+                    Text("关闭", style = MaterialTheme.typography.labelLarge)
                 }
+            }
+            IconButton(
+                onClick = { copyShareLink(context, pageUrl) },
+                enabled = pageUrl.startsWith("http"),
+                modifier = Modifier.testTag("pull-copy-link"),
+            ) {
+                Icon(CopyLinkIcon, contentDescription = "复制分享链接")
+            }
+            IconButton(
+                onClick = onOpenWeb,
+                modifier = Modifier.testTag("pull-open-web"),
+            ) {
+                Icon(OpenInWebArrow, contentDescription = "在网页打开")
             }
         },
     )
@@ -501,7 +500,7 @@ private fun PullHeader(
         Text(
             text = pullTitle(pull),
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
         )
         StatusChip(status = pull.status, rawState = pull.state)
         if (pull.status == PullStatus.Open) {
@@ -589,7 +588,7 @@ private fun PullFileCard(
     M3LowCard(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Column {
             Row(
@@ -605,8 +604,7 @@ private fun PullFileCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = file.path,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -706,7 +704,7 @@ private fun CommentRow(comment: PullComment, nowMillis: Long) {
     M3LowCard(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(
             Modifier.padding(M3CardPadding),
@@ -860,10 +858,10 @@ private fun CommentComposer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.surfaceVariant)
-                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .clip(MaterialTheme.shapes.large)
+                .background(colors.surfaceContainerHigh)
+                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             BasicTextField(
@@ -875,7 +873,7 @@ private fun CommentComposer(
                     .padding(vertical = 8.dp)
                     .testTag("pull-comment-input"),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                cursorBrush = SolidColor(AccentBlue),
+                cursorBrush = SolidColor(colors.primary),
                 maxLines = 8,
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
@@ -906,9 +904,8 @@ private fun SectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
             .semantics { heading() },
     )
 }
@@ -956,7 +953,7 @@ private fun KindChip(kind: PullFileKind) {
         color = foreground,
         style = MaterialTheme.typography.labelMedium,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(background)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
@@ -994,9 +991,9 @@ private fun MetaChip(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(MaterialTheme.shapes.extraSmall)
             .background(container)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -1007,7 +1004,6 @@ private fun MetaChip(
             text = text,
             color = content,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
         )
     }
 }
@@ -1040,7 +1036,6 @@ private fun MergeStateCard(pull: PullDetail) {
                 text = if (blocked) "不能合并" else "可以合并",
                 style = MaterialTheme.typography.titleSmall,
                 color = content,
-                fontWeight = FontWeight.Medium,
             )
         }
         if (pull.mergeBlockers.isNotEmpty()) {
@@ -1118,7 +1113,6 @@ private fun BranchEnd(
             text = name,
             style = MaterialTheme.typography.titleSmall,
             fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
             color = if (emphasized) colors.primary else colors.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1167,17 +1161,15 @@ private fun ParticipantRow(
 @Composable
 private fun DiffCount(additions: Int, deletions: Int) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "+$additions",
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
             color = if (additions > 0) diffTone(positive = true) else muted,
         )
         Text(
             text = "−$deletions",
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
             color = if (deletions > 0) diffTone(positive = false) else muted,
         )
     }

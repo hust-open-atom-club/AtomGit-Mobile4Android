@@ -24,14 +24,14 @@ interface TodoRepository {
     /** 待处理：分配给我的未完成 Issue。 */
     suspend fun listAssignedOpenIssues(page: Int, perPage: Int): ApiResult<TodoPage>
 
-    /** 跟进：我创建的 Issue。 */
+    /** 跟进：我的 Issue。 */
     suspend fun listCreatedIssues(
         state: IssueState,
         page: Int,
         perPage: Int,
     ): ApiResult<TodoPage>
 
-    /** 跟进：我发起的 PR。 */
+    /** 跟进：我的 PR。 */
     suspend fun listCreatedByMePulls(
         state: PullState,
         page: Int,
