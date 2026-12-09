@@ -187,6 +187,7 @@ private fun RepoDetailDarkPreview() {
             onLoadMore = {},
             onOpenFile = {},
             onOpenLink = {},
+            onOpenIssues = {},
         )
     }
 }
@@ -325,6 +326,7 @@ private fun RepoDetailLightPreview() {
             onLoadMore = {},
             onOpenFile = {},
             onOpenLink = {},
+            onOpenIssues = {},
         )
     }
 }

@@ -100,3 +100,39 @@ fun SkeletonScope.SkeletonRepoRow(withDivider: Boolean = false) {
         }
     }
 }
+
+/** Issue 列表行的骨架，尺寸对齐 RepoIssuesScreen 的行 */
+@Composable
+fun SkeletonScope.SkeletonIssueRow(withDivider: Boolean = false) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        if (withDivider) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Placeholder(Modifier.width(40.dp).height(12.dp))
+                Placeholder(Modifier.width(44.dp).height(18.dp))
+            }
+            Placeholder(Modifier.fillMaxWidth(0.85f).height(16.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Placeholder(Modifier.size(18.dp), shape = CircleShape)
+                Placeholder(Modifier.width(80.dp).height(12.dp))
+            }
+        }
+    }
+}
