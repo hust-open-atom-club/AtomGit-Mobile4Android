@@ -72,6 +72,7 @@ import com.hfad.atomgit.ui.org.OrgDetailScreen
 import com.hfad.atomgit.ui.org.OrgListScreen
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
 import com.hfad.atomgit.ui.profile.ProfileScreen
+import com.hfad.atomgit.ui.ci.RepoCiScreen
 import com.hfad.atomgit.ui.pull.PullDetailScreen
 import com.hfad.atomgit.ui.pull.RepoPullsScreen
 import com.hfad.atomgit.ui.repo.RepoDetailScreen
@@ -309,6 +310,7 @@ fun AtomGitNavHost(
                             },
                             onOpenIssues = { navState.push(RepoIssuesRoute(route.owner, route.repo)) },
                             onOpenPulls = { navState.push(RepoPullsRoute(route.owner, route.repo)) },
+                            onOpenCi = { navState.push(RepoCiRoute(route.owner, route.repo)) },
                             onOpenLink = { url ->
                                 val link = parseAtomGitLink(url)
                                 val sameRepo = link != null &&
@@ -379,6 +381,13 @@ fun AtomGitNavHost(
                             repo = route.repo,
                             onBack = { navState.pop() },
                             onOpenPull = { number -> navState.push(PullDetailRoute(route.owner, route.repo, number)) },
+                        )
+                    }
+                    entry<RepoCiRoute> { route ->
+                        RepoCiScreen(
+                            owner = route.owner,
+                            repo = route.repo,
+                            onBack = { navState.pop() },
                         )
                     }
                     entry<IssueDetailRoute> { route ->
@@ -495,6 +504,7 @@ private fun rememberTabListStates(): Map<TopLevelTab, LazyListState> {
 private fun NavKey?.showBottomBar(): Boolean = this !is RepoDetailRoute &&
     this !is RepoIssuesRoute &&
     this !is RepoPullsRoute &&
+    this !is RepoCiRoute &&
     this !is OrgListRoute &&
     this !is OrgDetailRoute &&
     this !is CodeViewerRoute &&

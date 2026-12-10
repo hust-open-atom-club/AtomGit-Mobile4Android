@@ -103,14 +103,19 @@ fun SkeletonScope.SkeletonRepoRow(withDivider: Boolean = false) {
 
 /** Issue 列表行的骨架，尺寸对齐 RepoIssuesScreen 的行 */
 @Composable
-fun SkeletonScope.SkeletonIssueRow(withDivider: Boolean = false) = SkeletonTextRow(withDivider)
+fun SkeletonScope.SkeletonIssueRow(withDivider: Boolean = false) = SkeletonMetaRow(withDivider)
 
 /** PR 列表行的骨架 */
 @Composable
-fun SkeletonScope.SkeletonPullRow(withDivider: Boolean = false) = SkeletonTextRow(withDivider)
+fun SkeletonScope.SkeletonPullRow(withDivider: Boolean = false) = SkeletonMetaRow(withDivider)
+
+/** 流水线列表行的骨架 */
+@Composable
+fun SkeletonScope.SkeletonCiRow(withDivider: Boolean = false) =
+    SkeletonMetaRow(withDivider, avatar = false)
 
 @Composable
-private fun SkeletonScope.SkeletonTextRow(withDivider: Boolean) {
+private fun SkeletonScope.SkeletonMetaRow(withDivider: Boolean, avatar: Boolean = true) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -134,11 +139,14 @@ private fun SkeletonScope.SkeletonTextRow(withDivider: Boolean) {
             }
             Placeholder(Modifier.fillMaxWidth(0.85f).height(16.dp))
             Row(
+                modifier = Modifier.height(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Placeholder(Modifier.size(18.dp), shape = CircleShape)
-                Placeholder(Modifier.width(80.dp).height(12.dp))
+                if (avatar) {
+                    Placeholder(Modifier.size(18.dp), shape = CircleShape)
+                }
+                Placeholder(Modifier.width(if (avatar) 80.dp else 120.dp).height(12.dp))
             }
         }
     }

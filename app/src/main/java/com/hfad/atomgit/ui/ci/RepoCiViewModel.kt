@@ -1,0 +1,101 @@
+package com.hfad.atomgit.ui.ci
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.hfad.atomgit.data.model.WorkflowRun
+import com.hfad.atomgit.data.remote.error.ApiError
+import com.hfad.atomgit.data.remote.error.ApiResult
+import com.hfad.atomgit.data.repository.CiRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+private const val PageSize = 30
+
+data class RepoCiUiState(
+    val owner: String = "",
+    val repo: String = "",
+    val items: List<WorkflowRun> = emptyList(),
+    val isLoading: Boolean = true,
+    val isLoadingMore: Boolean = false,
+    val endReached: Boolean = false,
+    val error: ApiError? = null,
+)
+
+@HiltViewModel
+class RepoCiViewModel @Inject constructor(
+    private val repository: CiRepository,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(RepoCiUiState())
+    val state: StateFlow<RepoCiUiState> = _state.asStateFlow()
+
+    private var routeKey: String? = null
+    private var page = 0
+    private var lastReset = true
+    private var job: Job? = null
+
+    fun start(owner: String, repo: String) {
+        val key = "$owner/$repo"
+        if (routeKey == key) return
+        routeKey = key
+        _state.value = RepoCiUiState(owner = owner, repo = repo)
+        load(reset = true)
+    }
+
+    fun refresh() = load(reset = true)
+
+    /** 重试上一次失败的请求类型：刷新失败重拉第一页，翻页失败就重拉对应页 */
+    fun retry() = load(reset = lastReset)
+
+    fun loadMore() {
+        val current = _state.value
+        if (current.isLoading || current.isLoadingMore || current.endReached || current.error != null) {
+            return
+        }
+        load(reset = false)
+    }
+
+    private fun load(reset: Boolean) {
+        val snapshot = _state.value
+        job?.cancel()
+        val targetPage = if (reset) 1 else page + 1
+        lastReset = reset
+        _state.value = if (reset) {
+            snapshot.copy(isLoading = true, isLoadingMore = false, error = null)
+        } else {
+            snapshot.copy(isLoadingMore = true, error = null)
+        }
+        job = viewModelScope.launch {
+            val result = repository.listRuns(
+                owner = snapshot.owner,
+                repo = snapshot.repo,
+                page = targetPage,
+                perPage = PageSize,
+            )
+            when (result) {
+                is ApiResult.Success -> {
+                    page = targetPage
+                    val known = if (reset) emptySet() else _state.value.items.mapTo(mutableSetOf()) { it.runId }
+                    val fresh = result.value.items.filterNot { it.runId in known }
+                    _state.value = _state.value.copy(
+                        items = if (reset) fresh else _state.value.items + fresh,
+                        isLoading = false,
+                        isLoadingMore = false,
+                        endReached = result.value.items.isEmpty(),
+                        error = null,
+                    )
+                }
+                is ApiResult.Failure -> _state.value = _state.value.copy(
+                    isLoading = false,
+                    isLoadingMore = false,
+                    error = result.error,
+                )
+            }
+        }
+    }
+}

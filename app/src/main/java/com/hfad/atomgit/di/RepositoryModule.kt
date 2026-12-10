@@ -1,5 +1,7 @@
 package com.hfad.atomgit.di
 
+import com.hfad.atomgit.data.repository.CiRepository
+import com.hfad.atomgit.data.repository.DefaultCiRepository
 import com.hfad.atomgit.data.repository.DefaultFeedRepository
 import com.hfad.atomgit.data.repository.DefaultIssueRepository
 import com.hfad.atomgit.data.repository.DefaultPullRepository
@@ -57,6 +59,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindPullRepository(impl: DefaultPullRepository): PullRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCiRepository(impl: DefaultCiRepository): CiRepository
 
     @Binds
     @Singleton
