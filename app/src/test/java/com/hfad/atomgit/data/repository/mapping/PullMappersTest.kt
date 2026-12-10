@@ -10,7 +10,6 @@ import com.hfad.atomgit.data.remote.dto.PullRequestDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PullMappersTest {
@@ -24,6 +23,31 @@ class PullMappersTest {
         ).toPullDetail()
 
         assertEquals(PullStatus.Merged, detail.status)
+    }
+
+    @Test
+    fun summaryKeepsMergedStateAndTrimsAuthor() {
+        val summary = PullRequestDto(
+            number = 7,
+            title = "  修复登录  ",
+            state = "open",
+            mergedAt = "2026-03-01T00:00:00Z",
+            user = com.hfad.atomgit.data.remote.dto.ActorDto(login = " alice "),
+        ).toPullSummary()
+
+        assertEquals(7, summary.number)
+        assertEquals("修复登录", summary.title)
+        assertEquals("alice", summary.authorLogin)
+        assertEquals(PullStatus.Merged, summary.status)
+    }
+
+    @Test
+    fun summaryReportsClosedAndUnknownStates() {
+        val closed = PullRequestDto(number = 8, state = "closed").toPullSummary()
+        val unknown = PullRequestDto(number = 9, state = null).toPullSummary()
+
+        assertEquals(PullStatus.Closed, closed.status)
+        assertEquals(PullStatus.Unknown, unknown.status)
     }
 
     @Test

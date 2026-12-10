@@ -30,14 +30,17 @@ data class PullDetail(
         get() = authorName.displayName() ?: authorLogin.displayName() ?: "未知用户"
 
     val status: PullStatus
-        get() = when {
-            !mergedAt.isNullOrBlank() || state.equals("merged", ignoreCase = true) -> PullStatus.Merged
-            state.equals("closed", ignoreCase = true) -> PullStatus.Closed
-            state.equals("open", ignoreCase = true) ||
-                state.equals("opened", ignoreCase = true) ||
-                state.equals("reopened", ignoreCase = true) -> PullStatus.Open
-            else -> PullStatus.Unknown
-        }
+        get() = pullStatusOf(state, mergedAt)
+}
+
+/** 完成态只看服务端 state / merged_at，批准结果不参与判断 */
+internal fun pullStatusOf(state: String?, mergedAt: String?): PullStatus = when {
+    !mergedAt.isNullOrBlank() || state.equals("merged", ignoreCase = true) -> PullStatus.Merged
+    state.equals("closed", ignoreCase = true) -> PullStatus.Closed
+    state.equals("open", ignoreCase = true) ||
+        state.equals("opened", ignoreCase = true) ||
+        state.equals("reopened", ignoreCase = true) -> PullStatus.Open
+    else -> PullStatus.Unknown
 }
 
 enum class PullStatus {
