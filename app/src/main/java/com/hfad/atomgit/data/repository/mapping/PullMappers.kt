@@ -5,6 +5,7 @@ import com.hfad.atomgit.data.model.PullDetail
 import com.hfad.atomgit.data.model.PullFileChange
 import com.hfad.atomgit.data.model.PullFileKind
 import com.hfad.atomgit.data.model.PullParticipant
+import com.hfad.atomgit.data.model.PullSummary
 import com.hfad.atomgit.data.remote.dto.PullAssigneeDto
 import com.hfad.atomgit.data.remote.dto.PullCommentDto
 import com.hfad.atomgit.data.remote.dto.PullFileDto
@@ -41,6 +42,16 @@ internal fun PullRequestDto.toPullDetail(): PullDetail = PullDetail(
     baseSha = base?.sha?.trim()?.takeIf { it.isNotEmpty() },
     assignees = assignees.orEmpty().map { it.toParticipant() },
     reviewers = approvalReviewers.orEmpty().map { it.toParticipant() },
+)
+
+internal fun PullRequestDto.toPullSummary(): PullSummary = PullSummary(
+    number = number,
+    title = title?.trim()?.takeIf { it.isNotEmpty() },
+    state = state?.trim()?.takeIf { it.isNotEmpty() },
+    mergedAt = mergedAt?.trim()?.takeIf { it.isNotEmpty() },
+    authorLogin = user?.login?.trim()?.takeIf { it.isNotEmpty() },
+    authorAvatarUrl = user?.avatarUrl?.trim()?.takeIf { it.isNotEmpty() },
+    updatedAt = updatedAt,
 )
 
 internal fun mergeBlockersOf(

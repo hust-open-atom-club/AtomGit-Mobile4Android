@@ -3,6 +3,7 @@ package com.hfad.atomgit.data.repository
 import com.hfad.atomgit.data.model.PullFileKind
 import com.hfad.atomgit.data.model.PullStatus
 import com.hfad.atomgit.data.remote.RemoteTestFixture
+import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.session.CurrentAccountSource
@@ -63,6 +64,65 @@ class PullRepositoryTest {
         assertEquals(false, pull.assignees.single().accept)
         assertEquals("pending", pull.reviewers.single().acceptStatus)
         assertEquals("/api/v5/repos/acme/demo/pulls/7", fixture.server.takeRequest().path)
+    }
+
+    @Test
+    fun listRepo_mapsPullsAndReadsTotals() = runTest {
+        fixture.server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("total_count", "2")
+                .addHeader("total_page", "1")
+                .setBody(PULLS_JSON),
+        )
+
+        val page = repository.listRepo("acme", "demo", PullState.Open, page = 1, perPage = 30)
+            .valueOrFail()
+
+        assertEquals(listOf(7, 8), page.items.map { it.number })
+        assertEquals(PullStatus.Open, page.items[0].status)
+        assertEquals(PullStatus.Merged, page.items[1].status)
+        assertEquals("alice", page.items[0].authorLogin)
+        assertEquals(2L, page.totalCount)
+        assertEquals(1, page.totalPage)
+        assertEquals(
+            "/api/v5/repos/acme/demo/pulls?state=open&page=1&per_page=30",
+            fixture.server.takeRequest().path,
+        )
+    }
+
+    @Test
+    fun listRepo_requestsMergedAsItsOwnState() = runTest {
+        fixture.server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+
+        repository.listRepo("acme", "demo", PullState.Merged, page = 1, perPage = 30).valueOrFail()
+
+        assertEquals(
+            "/api/v5/repos/acme/demo/pulls?state=merged&page=1&per_page=30",
+            fixture.server.takeRequest().path,
+        )
+    }
+
+    @Test
+    fun listRepo_keepsMissingTotalsAsNull() = runTest {
+        fixture.server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+
+        val page = repository.listRepo("acme", "demo", PullState.All, page = 2, perPage = 30)
+            .valueOrFail()
+
+        assertTrue(page.items.isEmpty())
+        assertNull(page.totalCount)
+        assertNull(page.totalPage)
+    }
+
+    @Test
+    fun listRepo_withoutAccount_returnsUnauthorizedWithoutRequest() = runTest {
+        accountSource.clear()
+
+        val result = repository.listRepo("acme", "demo", PullState.Open, page = 1, perPage = 30)
+
+        assertEquals(ApiResult.Failure(ApiError.Unauthorized), result)
+        assertEquals(0, fixture.server.requestCount)
     }
 
     @Test
@@ -192,6 +252,13 @@ private const val PULL_JSON = """
   "assignees": [{"login": "alice", "accept": false}],
   "approval_reviewers": [{"login": "bob", "accept_status": "pending"}]
 }
+"""
+
+private const val PULLS_JSON = """
+[
+  {"number": 7, "title": "修复登录", "state": "open", "updated_at": "2026-03-01T01:02:03Z", "user": {"login": "alice"}},
+  {"number": 8, "title": "补流水线", "state": "open", "merged_at": "2026-03-02T01:02:03Z", "user": {"login": "bob"}}
+]
 """
 
 private const val FILES_JSON = """

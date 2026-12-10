@@ -103,7 +103,14 @@ fun SkeletonScope.SkeletonRepoRow(withDivider: Boolean = false) {
 
 /** Issue 列表行的骨架，尺寸对齐 RepoIssuesScreen 的行 */
 @Composable
-fun SkeletonScope.SkeletonIssueRow(withDivider: Boolean = false) {
+fun SkeletonScope.SkeletonIssueRow(withDivider: Boolean = false) = SkeletonTextRow(withDivider)
+
+/** PR 列表行的骨架 */
+@Composable
+fun SkeletonScope.SkeletonPullRow(withDivider: Boolean = false) = SkeletonTextRow(withDivider)
+
+@Composable
+private fun SkeletonScope.SkeletonTextRow(withDivider: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxWidth()

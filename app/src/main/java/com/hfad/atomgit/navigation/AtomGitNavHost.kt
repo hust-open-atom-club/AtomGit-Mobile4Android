@@ -73,6 +73,7 @@ import com.hfad.atomgit.ui.org.OrgListScreen
 import com.hfad.atomgit.ui.profile.ProfileReposScreen
 import com.hfad.atomgit.ui.profile.ProfileScreen
 import com.hfad.atomgit.ui.pull.PullDetailScreen
+import com.hfad.atomgit.ui.pull.RepoPullsScreen
 import com.hfad.atomgit.ui.repo.RepoDetailScreen
 import com.hfad.atomgit.ui.settings.SettingsScreen
 import com.hfad.atomgit.ui.todo.TodoScreen
@@ -307,6 +308,7 @@ fun AtomGitNavHost(
                                 navState.push(CodeViewerRoute(route.owner, route.repo, path, ref))
                             },
                             onOpenIssues = { navState.push(RepoIssuesRoute(route.owner, route.repo)) },
+                            onOpenPulls = { navState.push(RepoPullsRoute(route.owner, route.repo)) },
                             onOpenLink = { url ->
                                 val link = parseAtomGitLink(url)
                                 val sameRepo = link != null &&
@@ -369,6 +371,14 @@ fun AtomGitNavHost(
                             repo = route.repo,
                             onBack = { navState.pop() },
                             onOpenIssue = { number -> navState.push(IssueDetailRoute(route.owner, route.repo, number)) },
+                        )
+                    }
+                    entry<RepoPullsRoute> { route ->
+                        RepoPullsScreen(
+                            owner = route.owner,
+                            repo = route.repo,
+                            onBack = { navState.pop() },
+                            onOpenPull = { number -> navState.push(PullDetailRoute(route.owner, route.repo, number)) },
                         )
                     }
                     entry<IssueDetailRoute> { route ->
@@ -484,6 +494,7 @@ private fun rememberTabListStates(): Map<TopLevelTab, LazyListState> {
 /** ��·���Ƿ��ɵ������У�����ҳ�Լ�ռ������ҳ�����ʾ������ */
 private fun NavKey?.showBottomBar(): Boolean = this !is RepoDetailRoute &&
     this !is RepoIssuesRoute &&
+    this !is RepoPullsRoute &&
     this !is OrgListRoute &&
     this !is OrgDetailRoute &&
     this !is CodeViewerRoute &&

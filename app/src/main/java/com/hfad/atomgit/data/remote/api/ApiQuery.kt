@@ -29,8 +29,10 @@ enum class UserPullScope(private val wire: String) {
     override fun toString(): String = wire
 }
 
+/** PR 完成态。`merged` 是独立取值，`closed` 不包含已合并，只有 `all` 覆盖三种。 */
 enum class PullState(private val wire: String) {
     Open("open"),
+    Merged("merged"),
     Closed("closed"),
     All("all");
 

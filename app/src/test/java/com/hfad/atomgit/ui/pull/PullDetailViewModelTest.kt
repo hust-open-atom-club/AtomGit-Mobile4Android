@@ -2,12 +2,15 @@ package com.hfad.atomgit.ui.pull
 
 import com.hfad.atomgit.MainDispatcherRule
 import com.hfad.atomgit.data.model.CodeViewerPreferences
+import com.hfad.atomgit.data.model.PagedItems
 import com.hfad.atomgit.data.model.PullComment
 import com.hfad.atomgit.data.model.PullDetail
 import com.hfad.atomgit.data.model.PullFileChange
 import com.hfad.atomgit.data.model.PullFileKind
 import com.hfad.atomgit.data.model.PullParticipant
 import com.hfad.atomgit.data.model.PullStatus
+import com.hfad.atomgit.data.model.PullSummary
+import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.CodeViewerPreferencesRepository
@@ -24,7 +27,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class PullDetailViewModelTest {
 
     @get:Rule
@@ -258,6 +260,7 @@ private class FixedCodePreferences : CodeViewerPreferencesRepository {
 
 private class FakePullRepository : PullRepository {
     val calls = mutableListOf<String>()
+    private val listPages = ArrayDeque<ApiResult<PagedItems<PullSummary>>>()
     private val gets = ArrayDeque<ApiResult<PullDetail>>()
     private val files = ArrayDeque<ApiResult<List<PullFileChange>>>()
     private val comments = ArrayDeque<ApiResult<List<PullComment>>>()
@@ -273,6 +276,17 @@ private class FakePullRepository : PullRepository {
     fun enqueueApprove(result: ApiResult<Unit>) = approves.add(result)
     fun enqueueMerge(result: ApiResult<Unit>) = merges.add(result)
     fun enqueueClose(result: ApiResult<Unit>) = closes.add(result)
+
+    override suspend fun listRepo(
+        owner: String,
+        repo: String,
+        state: PullState,
+        page: Int,
+        perPage: Int,
+    ): ApiResult<PagedItems<PullSummary>> {
+        calls += "list:$page"
+        return listPages.removeFirst()
+    }
 
     override suspend fun get(owner: String, repo: String, number: Int): ApiResult<PullDetail> {
         calls += "get"

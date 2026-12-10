@@ -1,9 +1,12 @@
 package com.hfad.atomgit.data.repository
 
+import com.hfad.atomgit.data.model.PagedItems
 import com.hfad.atomgit.data.model.PullComment
 import com.hfad.atomgit.data.model.PullDetail
 import com.hfad.atomgit.data.model.PullFileChange
+import com.hfad.atomgit.data.model.PullSummary
 import com.hfad.atomgit.data.remote.api.AtomGitV5Service
+import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.remote.dto.CommentBody
 import com.hfad.atomgit.data.remote.dto.MergePullRequestBody
 import com.hfad.atomgit.data.remote.dto.UpdatePullRequestBody
@@ -11,13 +14,17 @@ import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.remote.error.apiCall
 import com.hfad.atomgit.data.remote.error.apiWriteCall
+import com.hfad.atomgit.data.remote.error.requireBody
 import com.hfad.atomgit.data.remote.error.toApiError
 import com.hfad.atomgit.data.remote.error.toWriteApiError
+import com.hfad.atomgit.data.remote.totalCountHeader
+import com.hfad.atomgit.data.remote.totalPageHeader
 import com.hfad.atomgit.data.repository.mapping.PullCommentType
 import com.hfad.atomgit.data.repository.mapping.binaryPaths
 import com.hfad.atomgit.data.repository.mapping.toFileChange
 import com.hfad.atomgit.data.repository.mapping.toPullComment
 import com.hfad.atomgit.data.repository.mapping.toPullDetail
+import com.hfad.atomgit.data.repository.mapping.toPullSummary
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
@@ -25,6 +32,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface PullRepository {
+    suspend fun listRepo(
+        owner: String,
+        repo: String,
+        state: PullState,
+        page: Int,
+        perPage: Int,
+    ): ApiResult<PagedItems<PullSummary>>
+
     suspend fun get(owner: String, repo: String, number: Int): ApiResult<PullDetail>
 
     suspend fun listFiles(owner: String, repo: String, number: Int): ApiResult<List<PullFileChange>>
@@ -71,6 +86,24 @@ class DefaultPullRepository @Inject constructor(
     private val api: AtomGitV5Service,
     private val accountSource: CurrentAccountSource,
 ) : PullRepository {
+
+    override suspend fun listRepo(
+        owner: String,
+        repo: String,
+        state: PullState,
+        page: Int,
+        perPage: Int,
+    ): ApiResult<PagedItems<PullSummary>> {
+        if (accountSource.get() == null) return ApiResult.Failure(ApiError.Unauthorized)
+        return apiCall {
+            val response = api.listRepoPulls(owner, repo, state, page, perPage)
+            PagedItems(
+                items = response.requireBody().map { it.toPullSummary() },
+                totalCount = response.totalCountHeader(),
+                totalPage = response.totalPageHeader(),
+            )
+        }
+    }
 
     override suspend fun get(owner: String, repo: String, number: Int): ApiResult<PullDetail> {
         if (accountSource.get() == null) return ApiResult.Failure(ApiError.Unauthorized)
