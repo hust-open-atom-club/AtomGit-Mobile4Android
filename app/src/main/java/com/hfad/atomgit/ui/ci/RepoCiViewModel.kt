@@ -3,6 +3,7 @@ package com.hfad.atomgit.ui.ci
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hfad.atomgit.data.model.WorkflowRun
+import com.hfad.atomgit.data.remote.api.CiStatusFilter
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.CiRepository
@@ -19,6 +20,7 @@ private const val PageSize = 30
 data class RepoCiUiState(
     val owner: String = "",
     val repo: String = "",
+    val filter: CiStatusFilter = CiStatusFilter.All,
     val items: List<WorkflowRun> = emptyList(),
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
@@ -49,6 +51,19 @@ class RepoCiViewModel @Inject constructor(
 
     fun refresh() = load(reset = true)
 
+    fun selectFilter(filter: CiStatusFilter) {
+        if (_state.value.filter == filter) return
+        // 换筛选时先清空，避免新条件请求失败后继续显示旧条件下拉结果
+        page = 0
+        _state.value = _state.value.copy(
+            filter = filter,
+            items = emptyList(),
+            endReached = false,
+            error = null,
+        )
+        load(reset = true)
+    }
+
     /** 重试上一次失败的请求类型：刷新失败重拉第一页，翻页失败就重拉对应页 */
     fun retry() = load(reset = lastReset)
 
@@ -74,6 +89,7 @@ class RepoCiViewModel @Inject constructor(
             val result = repository.listRuns(
                 owner = snapshot.owner,
                 repo = snapshot.repo,
+                status = snapshot.filter,
                 page = targetPage,
                 perPage = PageSize,
             )

@@ -2,6 +2,7 @@ package com.hfad.atomgit.data.repository
 
 import com.hfad.atomgit.data.model.WorkflowStatus
 import com.hfad.atomgit.data.remote.RemoteTestFixture
+import com.hfad.atomgit.data.remote.api.CiStatusFilter
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.session.CurrentAccountSource
@@ -39,7 +40,7 @@ class CiRepositoryTest {
     fun listRuns_mapsRunsAndTotalCount() = runTest {
         fixture.server.enqueue(MockResponse().setResponseCode(200).setBody(RUNS_JSON))
 
-        val page = repository.listRuns("acme", "demo", page = 1, perPage = 30).valueOrFail()
+        val page = repository.listRuns("acme", "demo", CiStatusFilter.All, page = 1, perPage = 30).valueOrFail()
 
         assertEquals(listOf("run-2", "run-1"), page.items.map { it.runId })
         assertEquals(2L, page.totalCount)
@@ -58,7 +59,7 @@ class CiRepositoryTest {
     fun listRuns_hitsV8PathWithBearer() = runTest {
         fixture.server.enqueue(MockResponse().setResponseCode(200).setBody("""{"total_count":0,"workflow_runs":[]}"""))
 
-        repository.listRuns("acme", "demo", page = 2, perPage = 30).valueOrFail()
+        repository.listRuns("acme", "demo", CiStatusFilter.All, page = 2, perPage = 30).valueOrFail()
 
         val recorded = fixture.server.takeRequest()
         assertEquals("/api/v8/repos/acme/demo/actions/runs?page=2&per_page=30", recorded.path)
@@ -66,10 +67,22 @@ class CiRepositoryTest {
     }
 
     @Test
+    fun listRuns_passesStatusFilter() = runTest {
+        fixture.server.enqueue(MockResponse().setResponseCode(200).setBody("""{"total_count":0,"workflow_runs":[]}"""))
+
+        repository.listRuns("acme", "demo", CiStatusFilter.Failed, page = 1, perPage = 30).valueOrFail()
+
+        assertEquals(
+            "/api/v8/repos/acme/demo/actions/runs?page=1&per_page=30&status=FAILED",
+            fixture.server.takeRequest().path,
+        )
+    }
+
+    @Test
     fun listRuns_withoutAccount_returnsUnauthorizedWithoutRequest() = runTest {
         accountSource.clear()
 
-        val result = repository.listRuns("acme", "demo", page = 1, perPage = 30)
+        val result = repository.listRuns("acme", "demo", CiStatusFilter.All, page = 1, perPage = 30)
 
         assertEquals(ApiResult.Failure(ApiError.Unauthorized), result)
         assertEquals(0, fixture.server.requestCount)
@@ -81,7 +94,7 @@ class CiRepositoryTest {
             MockResponse().setResponseCode(403).setBody("""{"error_message":"403 Forbidden - Unauthorized access"}"""),
         )
 
-        val result = repository.listRuns("acme", "demo", page = 1, perPage = 30)
+        val result = repository.listRuns("acme", "demo", CiStatusFilter.All, page = 1, perPage = 30)
 
         assertEquals(ApiResult.Failure(ApiError.Forbidden), result)
     }

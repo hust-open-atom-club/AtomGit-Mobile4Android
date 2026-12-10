@@ -3,6 +3,7 @@ package com.hfad.atomgit.data.repository
 import com.hfad.atomgit.data.model.PagedItems
 import com.hfad.atomgit.data.model.WorkflowRun
 import com.hfad.atomgit.data.remote.api.AtomGitV8Service
+import com.hfad.atomgit.data.remote.api.CiStatusFilter
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.remote.error.apiCall
@@ -15,6 +16,7 @@ interface CiRepository {
     suspend fun listRuns(
         owner: String,
         repo: String,
+        status: CiStatusFilter,
         page: Int,
         perPage: Int,
     ): ApiResult<PagedItems<WorkflowRun>>
@@ -29,12 +31,19 @@ class DefaultCiRepository @Inject constructor(
     override suspend fun listRuns(
         owner: String,
         repo: String,
+        status: CiStatusFilter,
         page: Int,
         perPage: Int,
     ): ApiResult<PagedItems<WorkflowRun>> {
         if (accountSource.get() == null) return ApiResult.Failure(ApiError.Unauthorized)
         return apiCall {
-            val body = api.listWorkflowRuns(owner = owner, repo = repo, page = page, perPage = perPage)
+            val body = api.listWorkflowRuns(
+                owner = owner,
+                repo = repo,
+                page = page,
+                perPage = perPage,
+                status = status.wire,
+            )
             PagedItems(
                 items = body.workflowRuns.map { it.toWorkflowRun() },
                 totalCount = body.totalCount.toLong(),

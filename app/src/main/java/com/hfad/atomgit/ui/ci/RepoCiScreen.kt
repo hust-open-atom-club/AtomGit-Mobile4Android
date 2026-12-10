@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +39,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.WorkflowRun
 import com.hfad.atomgit.data.model.WorkflowStatus
+import com.hfad.atomgit.data.remote.api.CiStatusFilter
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.AtomPullRefreshIndicator
 import com.hfad.atomgit.ui.components.AtomTopBar
@@ -86,6 +88,28 @@ fun RepoCiScreen(
                 Icon(OpenInWebArrow, contentDescription = "在网页查看流水线")
             }
         }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CiStatusFilter.entries.forEach { filter ->
+                    FilterChip(
+                        selected = state.filter == filter,
+                        onClick = { viewModel.selectFilter(filter) },
+                        label = { Text(filter.label()) },
+                        modifier = Modifier.testTag("ci-filter-${filter.name}"),
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
         PullToRefreshBox(
             isRefreshing = state.isLoading && state.items.isNotEmpty(),
             onRefresh = viewModel::refresh,
@@ -107,7 +131,7 @@ fun RepoCiScreen(
                     message = error.label(),
                     onRetry = viewModel::retry,
                 )
-                state.items.isEmpty() -> CenteredMessage(message = "没有运行记录")
+                state.items.isEmpty() -> CenteredMessage(message = state.filter.emptyLabel())
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -262,6 +286,20 @@ private fun formatDuration(millis: Long): String {
         seconds < 3600 -> "${seconds / 60}分${seconds % 60}秒"
         else -> "${seconds / 3600}小时${seconds % 3600 / 60}分"
     }
+}
+
+private fun CiStatusFilter.label(): String = when (this) {
+    CiStatusFilter.All -> "全部"
+    CiStatusFilter.Running -> "运行中"
+    CiStatusFilter.Failed -> "失败"
+    CiStatusFilter.Completed -> "已完成"
+}
+
+private fun CiStatusFilter.emptyLabel(): String = when (this) {
+    CiStatusFilter.All -> "没有运行记录"
+    CiStatusFilter.Running -> "没有正在运行的流水线"
+    CiStatusFilter.Failed -> "没有失败的运行"
+    CiStatusFilter.Completed -> "没有已完成的运行"
 }
 
 private fun ApiError.label(): String = when (this) {

@@ -3,6 +3,7 @@ package com.hfad.atomgit.ui.ci
 import com.hfad.atomgit.MainDispatcherRule
 import com.hfad.atomgit.data.model.PagedItems
 import com.hfad.atomgit.data.model.WorkflowRun
+import com.hfad.atomgit.data.remote.api.CiStatusFilter
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.CiRepository
@@ -32,7 +33,36 @@ class RepoCiViewModelTest {
         val state = viewModel.state.value
         assertEquals(listOf("run-2", "run-1"), state.items.map { it.runId })
         assertFalse(state.isLoading)
-        assertEquals(1 to 30, repository.calls.single())
+        assertEquals(Triple(CiStatusFilter.All, 1, 30), repository.calls.single())
+    }
+
+    @Test
+    fun selectingFilterReloadsFromFirstPage() = runTest {
+        repository.pages += ApiResult.Success(listOf(run("run-2")))
+        repository.pages += ApiResult.Success(listOf(run("run-1")))
+
+        val viewModel = RepoCiViewModel(repository)
+        viewModel.start("alice", "demo")
+        viewModel.selectFilter(CiStatusFilter.Failed)
+
+        assertEquals(CiStatusFilter.Failed, viewModel.state.value.filter)
+        assertEquals(listOf("run-1"), viewModel.state.value.items.map { it.runId })
+        assertEquals(Triple(CiStatusFilter.Failed, 1, 30), repository.calls.last())
+    }
+
+    @Test
+    fun switchingFilterDropsPreviousItemsWhenTheNewRequestFails() = runTest {
+        repository.pages += ApiResult.Success(listOf(run("run-2")))
+        repository.pages += ApiResult.Failure(ApiError.Network)
+
+        val viewModel = RepoCiViewModel(repository)
+        viewModel.start("alice", "demo")
+        viewModel.selectFilter(CiStatusFilter.Completed)
+
+        val state = viewModel.state.value
+        assertEquals(CiStatusFilter.Completed, state.filter)
+        assertEquals(ApiError.Network, state.error)
+        assertEquals(emptyList<String>(), state.items.map { it.runId })
     }
 
     @Test
@@ -59,7 +89,7 @@ class RepoCiViewModelTest {
         viewModel.loadMore()
 
         assertEquals(listOf("run-1", "run-0"), viewModel.state.value.items.map { it.runId })
-        assertEquals(2 to 30, repository.calls.last())
+        assertEquals(Triple(CiStatusFilter.All, 2, 30), repository.calls.last())
     }
 
     @Test
@@ -74,7 +104,7 @@ class RepoCiViewModelTest {
         viewModel.retry()
 
         assertEquals(listOf("run-2"), viewModel.state.value.items.map { it.runId })
-        assertEquals(1 to 30, repository.calls.last())
+        assertEquals(Triple(CiStatusFilter.All, 1, 30), repository.calls.last())
     }
 
     @Test
@@ -89,7 +119,7 @@ class RepoCiViewModelTest {
         viewModel.retry()
 
         assertEquals(listOf("run-1", "run-0"), viewModel.state.value.items.map { it.runId })
-        assertEquals(2 to 30, repository.calls.last())
+        assertEquals(Triple(CiStatusFilter.All, 2, 30), repository.calls.last())
     }
 
     @Test
@@ -120,15 +150,16 @@ class RepoCiViewModelTest {
 
     private class FakeCiRepository : CiRepository {
         val pages = ArrayDeque<ApiResult<List<WorkflowRun>>>()
-        val calls = mutableListOf<Pair<Int, Int>>()
+        val calls = mutableListOf<Triple<CiStatusFilter, Int, Int>>()
 
         override suspend fun listRuns(
             owner: String,
             repo: String,
+            status: CiStatusFilter,
             page: Int,
             perPage: Int,
         ): ApiResult<PagedItems<WorkflowRun>> {
-            calls += page to perPage
+            calls += Triple(status, page, perPage)
             return when (val next = pages.removeFirst()) {
                 is ApiResult.Success -> ApiResult.Success(PagedItems(next.value))
                 is ApiResult.Failure -> next
