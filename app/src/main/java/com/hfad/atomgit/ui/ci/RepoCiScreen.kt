@@ -143,7 +143,10 @@ fun RepoCiScreen(
                         if (index > 0) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        RunRow(run = run, onClick = { openExternalLink(context, webUrl) })
+                        RunRow(
+                            run = run,
+                            onClick = { openExternalLink(context, runUrl(owner, repo, run.runId)) },
+                        )
                     }
                     if (!state.endReached && !state.isLoading) {
                         item(key = "ci-footer") {
@@ -272,9 +275,13 @@ private fun StatusChip(run: WorkflowRun) {
     )
 }
 
-/** 运行详情页的网页地址尚未确认，先落到仓库的流水线列表 */
+/** 仓库流水线列表页 */
 private fun repoActionsUrl(owner: String, repo: String): String =
     "https://atomgit.com/$owner/$repo/actions"
+
+/** 单条运行的网页地址，对应站点路由 actions/runs/:runId */
+private fun runUrl(owner: String, repo: String, runId: String): String =
+    "https://atomgit.com/$owner/$repo/actions/runs/$runId"
 
 private fun formatTime(millis: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
