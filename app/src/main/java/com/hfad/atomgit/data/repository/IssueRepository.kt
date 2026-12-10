@@ -1,21 +1,36 @@
 package com.hfad.atomgit.data.repository
 
 import com.hfad.atomgit.data.model.IssueComment
+import com.hfad.atomgit.data.model.PagedItems
 import com.hfad.atomgit.data.model.IssueDetail
+import com.hfad.atomgit.data.model.IssueSummary
 import com.hfad.atomgit.data.remote.api.AtomGitV5Service
+import com.hfad.atomgit.data.remote.api.IssueState
 import com.hfad.atomgit.data.remote.dto.CommentBody
 import com.hfad.atomgit.data.remote.dto.UpdateIssueBody
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.remote.error.apiCall
 import com.hfad.atomgit.data.remote.error.apiWriteCall
+import com.hfad.atomgit.data.remote.error.requireBody
 import com.hfad.atomgit.data.repository.mapping.toIssueComment
 import com.hfad.atomgit.data.repository.mapping.toIssueDetail
+import com.hfad.atomgit.data.repository.mapping.toIssueSummary
+import com.hfad.atomgit.data.remote.totalCountHeader
+import com.hfad.atomgit.data.remote.totalPageHeader
 import com.hfad.atomgit.data.session.CurrentAccountSource
 import javax.inject.Inject
 import javax.inject.Singleton
 
 interface IssueRepository {
+    suspend fun listRepo(
+        owner: String,
+        repo: String,
+        state: IssueState,
+        page: Int,
+        perPage: Int,
+    ): ApiResult<PagedItems<IssueSummary>>
+
     suspend fun get(owner: String, repo: String, number: Int): ApiResult<IssueDetail>
 
     suspend fun listComments(
@@ -54,6 +69,24 @@ class DefaultIssueRepository @Inject constructor(
     private val api: AtomGitV5Service,
     private val accountSource: CurrentAccountSource,
 ) : IssueRepository {
+
+    override suspend fun listRepo(
+        owner: String,
+        repo: String,
+        state: IssueState,
+        page: Int,
+        perPage: Int,
+    ): ApiResult<PagedItems<IssueSummary>> {
+        if (accountSource.get() == null) return ApiResult.Failure(ApiError.Unauthorized)
+        return apiCall {
+            val response = api.listRepoIssues(owner, repo, state, page, perPage)
+            PagedItems(
+                items = response.requireBody().map { it.toIssueSummary() },
+                totalCount = response.totalCountHeader(),
+                totalPage = response.totalPageHeader(),
+            )
+        }
+    }
 
     override suspend fun get(owner: String, repo: String, number: Int): ApiResult<IssueDetail> {
         if (accountSource.get() == null) return ApiResult.Failure(ApiError.Unauthorized)

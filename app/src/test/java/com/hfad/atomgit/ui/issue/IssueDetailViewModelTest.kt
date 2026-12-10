@@ -3,6 +3,9 @@ package com.hfad.atomgit.ui.issue
 import com.hfad.atomgit.MainDispatcherRule
 import com.hfad.atomgit.data.model.IssueComment
 import com.hfad.atomgit.data.model.IssueDetail
+import com.hfad.atomgit.data.model.IssueSummary
+import com.hfad.atomgit.data.model.PagedItems
+import com.hfad.atomgit.data.remote.api.IssueState
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.IssueRepository
@@ -241,6 +244,14 @@ class IssueDetailViewModelTest {
 }
 
 private class FakeIssueRepository : IssueRepository {
+    override suspend fun listRepo(
+        owner: String,
+        repo: String,
+        state: IssueState,
+        page: Int,
+        perPage: Int,
+    ): ApiResult<PagedItems<IssueSummary>> = ApiResult.Failure(ApiError.Unexpected())
+
     val calls = mutableListOf<String>()
     private val gets = ArrayDeque<ApiResult<IssueDetail>>()
     private val commentPages = ArrayDeque<ApiResult<List<IssueComment>>>()

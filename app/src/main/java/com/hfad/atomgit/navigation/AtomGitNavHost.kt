@@ -66,6 +66,7 @@ import com.hfad.atomgit.ui.components.openExternalLink
 import com.hfad.atomgit.ui.feed.FeedScreen
 import com.hfad.atomgit.ui.follow.FollowListScreen
 import com.hfad.atomgit.ui.issue.IssueDetailScreen
+import com.hfad.atomgit.ui.issue.RepoIssuesScreen
 import com.hfad.atomgit.ui.notification.NotificationScreen
 import com.hfad.atomgit.ui.org.OrgDetailScreen
 import com.hfad.atomgit.ui.org.OrgListScreen
@@ -305,6 +306,7 @@ fun AtomGitNavHost(
                             onOpenFile = { path, ref ->
                                 navState.push(CodeViewerRoute(route.owner, route.repo, path, ref))
                             },
+                            onOpenIssues = { navState.push(RepoIssuesRoute(route.owner, route.repo)) },
                             onOpenLink = { url ->
                                 val link = parseAtomGitLink(url)
                                 val sameRepo = link != null &&
@@ -359,6 +361,14 @@ fun AtomGitNavHost(
                             sample = route.sample,
                             onBack = { navState.pop() },
                             onOpenSettings = { navState.push(CodeViewerSettingsRoute) },
+                        )
+                    }
+                    entry<RepoIssuesRoute> { route ->
+                        RepoIssuesScreen(
+                            owner = route.owner,
+                            repo = route.repo,
+                            onBack = { navState.pop() },
+                            onOpenIssue = { number -> navState.push(IssueDetailRoute(route.owner, route.repo, number)) },
                         )
                     }
                     entry<IssueDetailRoute> { route ->
@@ -473,6 +483,7 @@ private fun rememberTabListStates(): Map<TopLevelTab, LazyListState> {
 
 /** ��·���Ƿ��ɵ������У�����ҳ�Լ�ռ������ҳ�����ʾ������ */
 private fun NavKey?.showBottomBar(): Boolean = this !is RepoDetailRoute &&
+    this !is RepoIssuesRoute &&
     this !is OrgListRoute &&
     this !is OrgDetailRoute &&
     this !is CodeViewerRoute &&

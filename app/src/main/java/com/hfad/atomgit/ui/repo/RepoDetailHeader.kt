@@ -92,14 +92,6 @@ internal fun RepoDetailHeader(detail: RepoDetail, modifier: Modifier = Modifier)
             RepoStatistic(painterResource(R.drawable.ic_repo_star), detail.stars, "个星标")
             RepoStatistic(painterResource(R.drawable.ic_repo_fork), detail.forks, "个复刻")
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RepoHeaderAction(rememberVectorPainter(Icons.Filled.Star), "星标", Modifier.weight(1f), highlighted = true)
-            RepoHeaderAction(painterResource(R.drawable.ic_repo_fork), "复刻", Modifier.weight(1f))
-            RepoHeaderAction(rememberVectorPainter(Icons.Outlined.Notifications), "通知", Modifier.weight(1f))
-        }
     }
 }
 
@@ -115,51 +107,5 @@ private fun RepoStatistic(icon: Painter, count: Int, label: String) {
     }
 }
 
-@Composable
-private fun RepoHeaderAction(
-    icon: Painter,
-    description: String,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    highlighted: Boolean = false,
-) {
-    val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
-    val background = when {
-        dark && highlighted -> Color(0xFF222226)
-        dark -> Color(0xFF363A43)
-        else -> colors.surfaceVariant
-    }
-    Surface(
-        onClick = {},
-        modifier = modifier.fillMaxHeight().testTag("repo-action-$description"),
-        shape = RoundedCornerShape(6.dp),
-        color = background,
-        border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(
-                painter = icon,
-                contentDescription = if (label == null) description else null,
-                modifier = Modifier.size(22.dp),
-                tint = if (highlighted) Color(0xFFF5C518) else colors.onSurfaceVariant,
-            )
-            if (label != null) {
-                Text(
-                    text = label,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
 
 

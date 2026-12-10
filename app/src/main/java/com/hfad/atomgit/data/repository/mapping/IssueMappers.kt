@@ -2,6 +2,7 @@ package com.hfad.atomgit.data.repository.mapping
 
 import com.hfad.atomgit.data.model.IssueComment
 import com.hfad.atomgit.data.model.IssueDetail
+import com.hfad.atomgit.data.model.IssueSummary
 import com.hfad.atomgit.data.model.IssueLabel
 import com.hfad.atomgit.data.remote.dto.ActorDto
 import com.hfad.atomgit.data.remote.dto.IssueCommentDto
@@ -54,3 +55,13 @@ private fun IssueLabelDto.toIssueLabel(): IssueLabel? {
         ?: return null
     return IssueLabel(name = text, color = color?.trim()?.takeIf { it.isNotEmpty() })
 }
+
+internal fun IssueDto.toIssueSummary(): IssueSummary = IssueSummary(
+    number = number,
+    title = title?.trim()?.takeIf { it.isNotEmpty() },
+    state = state?.trim()?.takeIf { it.isNotEmpty() },
+    authorLogin = user.loginOrNull(),
+    authorAvatarUrl = user.avatarOrNull(),
+    updatedAt = updatedAt,
+    labels = labels.mapNotNull { it.toIssueLabel() },
+)

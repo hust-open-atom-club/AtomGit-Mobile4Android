@@ -6,16 +6,22 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ElevatedButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyLayoutScrollScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -91,6 +97,9 @@ fun RepoDetailScreen(
     onBack: () -> Unit,
     onOpenFile: (path: String, ref: String) -> Unit,
     onOpenLink: (String) -> Unit,
+    onOpenIssues: () -> Unit,
+    onOpenPulls: () -> Unit = {},
+    onOpenCi: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: RepoDetailViewModel = hiltViewModel(),
 ) {
@@ -110,6 +119,9 @@ fun RepoDetailScreen(
         onLoadMore = viewModel::loadMore,
         onOpenFile = { path -> state.selectedRef?.let { onOpenFile(path, it.requestRef) } },
         onOpenLink = onOpenLink,
+        onOpenIssues = onOpenIssues,
+        onOpenPulls = onOpenPulls,
+        onOpenCi = onOpenCi,
         readmeImages = viewModel.imagesFor(state.readme),
         modifier = modifier,
     )
@@ -129,6 +141,9 @@ internal fun RepoDetailContent(
     onLoadMore: () -> Unit,
     onOpenFile: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    onOpenIssues: () -> Unit,
+    onOpenPulls: () -> Unit = {},
+    onOpenCi: () -> Unit = {},
     modifier: Modifier = Modifier,
     readmeImages: ReadmeImageLoader? = null,
 ) {
@@ -219,6 +234,7 @@ internal fun RepoDetailContent(
                         ) {
                             item(key = "detail-header") {
                                 RepoDetailHeader(detail)
+                                RepoEntries(onOpenIssues = onOpenIssues, onOpenPulls = onOpenPulls, onOpenCi = onOpenCi)
                                 if (state.error != null) {
                                     InlineError(state.error.message("项目信息暂时不可用"), onRetryHeader)
                                 }
@@ -508,4 +524,67 @@ private fun ApiError.message(notFound: String): String = when (this) {
     ApiError.Parse -> "数据解析失败"
     is ApiError.RateLimited -> "请求过于频繁，请稍后重试"
     else -> "加载失败，请稍后重试"
+}
+
+@Composable
+private fun RepoEntries(onOpenIssues: () -> Unit, onOpenPulls: () -> Unit, onOpenCi: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RepoEntryButton(
+            label = "Issue",
+            iconRes = R.drawable.ic_issue,
+            onClick = onOpenIssues,
+            modifier = Modifier.weight(1f).testTag("repo-entry-issues"),
+        )
+        RepoEntryButton(
+            label = "PR",
+            iconRes = R.drawable.ic_pull_request,
+            onClick = onOpenPulls,
+            modifier = Modifier.weight(1f).testTag("repo-entry-pulls"),
+        )
+        RepoEntryButton(
+            label = "CI",
+            iconRes = R.drawable.ic_ci,
+            onClick = onOpenCi,
+            modifier = Modifier.weight(1f).testTag("repo-entry-ci"),
+        )
+    }
+}
+
+@Composable
+private fun RepoEntryButton(
+    label: String,
+    iconRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ElevatedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        colors = ButtonDefaults.elevatedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        elevation = ButtonDefaults.elevatedButtonElevation(
+            defaultElevation = 2.dp,
+            pressedElevation = 4.dp,
+            focusedElevation = 2.dp,
+            hoveredElevation = 3.dp,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(label)
+    }
 }

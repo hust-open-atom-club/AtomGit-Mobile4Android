@@ -60,6 +60,9 @@ data class CodeViewerRoute(
 
 /** 共用 Issue 详情路由 */
 @Serializable
+data class RepoIssuesRoute(val owner: String, val repo: String) : Route
+
+@Serializable
 data class IssueDetailRoute(
     val owner: String,
     val repo: String,
