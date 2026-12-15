@@ -429,16 +429,18 @@ private fun InboxChip(
         },
         shape = MaterialTheme.shapes.extraLarge,
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = colors.secondaryContainer,
-            selectedLabelColor = colors.onSecondaryContainer,
+            selectedContainerColor = colors.primary,
+            selectedLabelColor = colors.onPrimary,
+            selectedTrailingIconColor = colors.onPrimary,
             containerColor = colors.surfaceContainerHigh,
             labelColor = colors.onSurface,
+            iconColor = colors.onSurface,
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
             borderColor = colors.outlineVariant,
-            selectedBorderColor = colors.secondary,
+            selectedBorderColor = colors.primary,
         ),
         modifier = Modifier.testTag(testTag),
     )
