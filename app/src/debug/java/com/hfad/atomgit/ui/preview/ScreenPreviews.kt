@@ -262,6 +262,7 @@ private fun NotificationPreview() {
             onToggleSelectAll = {},
             onMarkSelectedRead = {},
             onMarkSelectedUnread = {},
+            onMarkAllRead = {},
             onOpen = {},
         )
     }

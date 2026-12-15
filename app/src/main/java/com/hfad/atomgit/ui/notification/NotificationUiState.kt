@@ -27,9 +27,21 @@ data class NotificationUiState(
     /** null 表示未进入多选；空集合表示已进入，但当前没有勾选。 */
     val selectedThreadKeys: Set<String>? = null,
     val selectionBusy: Boolean = false,
+    val markingAllRead: Boolean = false,
+    /** 当前筛选范围内的仓库是否都已经翻完。 */
+    val scopeEndReached: Boolean = false,
 ) {
     val hasActiveFilter: Boolean
         get() = importantOnly ||
             kindFilter != NotificationKindFilter.All ||
             selectedRepoKey != null
+
+    val canMarkAllRead: Boolean
+        get() = kindFilter != NotificationKindFilter.Read &&
+            !markingAllRead &&
+            !selectionBusy &&
+            !isLoading &&
+            !isLoadingMore &&
+            repos.isNotEmpty() &&
+            (threads.any { it.unreadIds.isNotEmpty() } || !scopeEndReached)
 }

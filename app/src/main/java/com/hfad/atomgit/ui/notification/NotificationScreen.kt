@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -117,6 +118,7 @@ fun NotificationScreen(
         onToggleSelectAll = viewModel::toggleSelectAll,
         onMarkSelectedRead = viewModel::markSelectedRead,
         onMarkSelectedUnread = viewModel::markSelectedUnread,
+        onMarkAllRead = viewModel::markAllRead,
         onOpen = { thread ->
             viewModel.markRead(thread)
             when (val target = thread.target) {
@@ -152,8 +154,10 @@ fun NotificationInbox(
     onToggleSelectAll: () -> Unit,
     onMarkSelectedRead: () -> Unit,
     onMarkSelectedUnread: () -> Unit,
+    onMarkAllRead: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var confirmMarkAll by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val selecting = state.selectedThreadKeys != null
     BackHandler(enabled = selecting, onBack = onExitSelection)
@@ -183,7 +187,18 @@ fun NotificationInbox(
                         onMarkUnread = onMarkSelectedUnread,
                     )
                 } else {
-                    AtomTopBar(title = "通知")
+                    AtomTopBar(
+                        title = "通知",
+                        actions = {
+                            TextButton(
+                                onClick = { confirmMarkAll = true },
+                                enabled = state.canMarkAllRead,
+                                modifier = Modifier.testTag("notification-mark-all-read"),
+                            ) {
+                                Text(text = "全部已读")
+                            }
+                        },
+                    )
                     FilterRow(
                         state = state,
                         onToggleImportant = onToggleImportant,
@@ -218,6 +233,29 @@ fun NotificationInbox(
                     }
                 }
             }
+        }
+
+        if (confirmMarkAll) {
+            AlertDialog(
+                onDismissRequest = { confirmMarkAll = false },
+                title = { Text(text = "全部标为已读") },
+                text = { Text(text = "当前范围内的未读都会标为已读，还没加载出来的也会一起处理。") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmMarkAll = false
+                            onMarkAllRead()
+                        },
+                    ) {
+                        Text(text = "全部已读")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmMarkAll = false }) {
+                        Text(text = "取消")
+                    }
+                },
+            )
         }
 
         PullToRefreshBox(

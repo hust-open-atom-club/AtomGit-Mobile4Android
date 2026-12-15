@@ -93,7 +93,7 @@ class NotificationViewModel @Inject constructor(
 
     fun loadMore() {
         val current = _state.value
-        if (current.isLoading || current.isLoadingMore || current.endReached || current.error != null) return
+        if (current.markingAllRead || current.isLoading || current.isLoadingMore || current.endReached || current.error != null) return
         load(reset = false, reloadRepos = false)
     }
 
@@ -144,7 +144,7 @@ class NotificationViewModel @Inject constructor(
     }
 
     fun startSelection(key: String) {
-        if (_state.value.selectionBusy) return
+        if (_state.value.selectionBusy || _state.value.markingAllRead) return
         if (_state.value.threads.none { it.key == key }) return
         _state.value = _state.value.copy(selectedThreadKeys = setOf(key))
     }
@@ -177,7 +177,7 @@ class NotificationViewModel @Inject constructor(
 
     fun markSelectedRead() {
         val selected = _state.value.selectedThreadKeys ?: return
-        if (_state.value.selectionBusy) return
+        if (_state.value.selectionBusy || _state.value.markingAllRead) return
         val pending = _state.value.threads.filter { it.key in selected && it.unreadIds.isNotEmpty() }
         if (pending.isEmpty()) {
             _state.value = _state.value.copy(selectedThreadKeys = null)
@@ -234,13 +234,82 @@ class NotificationViewModel @Inject constructor(
         publish(notice = null)
     }
 
+    /**
+     * 先按当前筛选把未读 id 收齐（含还没翻到的页），再按仓库提交。
+     * 边翻页边标已读会漏掉提交之后才加载出来的通知。
+     */
+    fun markAllRead() {
+        val current = _state.value
+        if (
+            current.markingAllRead ||
+            current.selectionBusy ||
+            current.isLoading ||
+            current.isLoadingMore ||
+            current.kindFilter == NotificationKindFilter.Read ||
+            current.repos.isEmpty()
+        ) {
+            return
+        }
+        selectionEpoch += 1
+        val epoch = selectionEpoch
+        _state.value = current.copy(markingAllRead = true, notice = null, selectedThreadKeys = null)
+        selectionJob?.cancel()
+        selectionJob = viewModelScope.launch {
+            val scope = knownRepos.filter { current.selectedRepoKey == null || it.key == current.selectedRepoKey }
+            val failedRepos = mutableSetOf<String>()
+            for (repo in scope) {
+                if (epoch != selectionEpoch) {
+                    publish()
+                    return@launch
+                }
+                val drained = drainRepo(repo, epoch)
+                if (epoch != selectionEpoch) {
+                    publish()
+                    return@launch
+                }
+                if (!drained) failedRepos += repo.key
+            }
+            val idsByRepo = adjustedLoaded()
+                .filter { it.inMarkAllScope(current) }
+                .groupBy { it.repoKey }
+            for (repo in scope) {
+                if (repo.key in failedRepos) continue
+                val ids = idsByRepo[repo.key].orEmpty().map { it.id }.distinct()
+                if (ids.isEmpty()) continue
+                coroutineContext.ensureActive()
+                if (epoch != selectionEpoch) {
+                    publish()
+                    return@launch
+                }
+                when (notifications.markRead(repo.owner, repo.path, ids)) {
+                    is ApiResult.Success -> ids.forEach { id ->
+                        val readKey = "${repo.owner}/${repo.path}/$id"
+                        locallyRead += readKey
+                        locallyUnread -= readKey
+                    }
+                    is ApiResult.Failure -> failedRepos += repo.key
+                }
+            }
+            if (epoch != selectionEpoch) {
+                publish()
+                return@launch
+            }
+            val notice = if (failedRepos.isEmpty()) null else "有 ${failedRepos.size} 个仓库没能标为已读"
+            _state.value = _state.value.copy(markingAllRead = false, notice = notice)
+            publish(notice = notice)
+        }
+    }
+
     fun showNotice(message: String) {
         _state.value = _state.value.copy(notice = message)
     }
 
     private fun load(reset: Boolean, reloadRepos: Boolean) {
         job?.cancel()
-        if (reset) selectionJob?.cancel()
+        if (reset) {
+            selectionEpoch += 1
+            selectionJob?.cancel()
+        }
         _state.value = _state.value.copy(
             isLoading = reset,
             isLoadingMore = !reset,
@@ -248,6 +317,7 @@ class NotificationViewModel @Inject constructor(
             notice = null,
             selectedThreadKeys = if (reset) null else _state.value.selectedThreadKeys,
             selectionBusy = if (reset) false else _state.value.selectionBusy,
+            markingAllRead = if (reset) false else _state.value.markingAllRead,
         )
         job = viewModelScope.launch {
             val repoList = if (reloadRepos || knownRepos.isEmpty()) {
@@ -361,13 +431,7 @@ class NotificationViewModel @Inject constructor(
         notice: String? = _state.value.notice,
     ) {
         val current = _state.value
-        val adjusted = loaded.map { item ->
-            when {
-                item.readKey in locallyUnread -> item.copy(unread = true)
-                item.readKey in locallyRead -> item.copy(unread = false)
-                else -> item
-            }
-        }
+        val adjusted = adjustedLoaded()
         val shown = adjusted
             .filter { !current.importantOnly || it.isImportant() }
             .filter { it.matches(current.kindFilter) }
@@ -375,6 +439,12 @@ class NotificationViewModel @Inject constructor(
             current.selectedRepoKey == null || thread.repoKey == current.selectedRepoKey
         }
         val endReached = knownRepos.isEmpty() || knownRepos.all { cursors[it.key]?.endReached == true }
+        val scopeRepos = if (current.selectedRepoKey == null) {
+            knownRepos
+        } else {
+            knownRepos.filter { it.key == current.selectedRepoKey }
+        }
+        val scopeEndReached = scopeRepos.isNotEmpty() && scopeRepos.all { cursors[it.key]?.endReached == true }
         val visibleKeys = threads.mapTo(HashSet(threads.size)) { it.key }
         _state.value = current.copy(
             repos = knownRepos,
@@ -386,8 +456,55 @@ class NotificationViewModel @Inject constructor(
             partialFailures = partialFailures,
             notice = notice,
             selectedThreadKeys = current.selectedThreadKeys?.intersect(visibleKeys),
+            scopeEndReached = scopeEndReached,
         )
     }
 
+    private suspend fun drainRepo(repo: NotificationRepoOption, epoch: Int): Boolean {
+        while (cursors[repo.key]?.endReached != true) {
+            coroutineContext.ensureActive()
+            val page = (cursors[repo.key]?.page ?: 0) + 1
+            when (
+                val result = notifications.listRepo(
+                    owner = repo.owner,
+                    repo = repo.path,
+                    unread = false,
+                    page = page,
+                    perPage = PerPage,
+                )
+            ) {
+                is ApiResult.Success -> {
+                    if (epoch != selectionEpoch) return false
+                    val knownIds = loaded.filter { it.repoKey == repo.key }.mapTo(mutableSetOf()) { it.id }
+                    val fresh = result.value.filter { it.id !in knownIds }
+                    val endReached = fresh.isEmpty() || result.value.size < PerPage
+                    loaded = loaded + fresh
+                    cursors[repo.key] = RepoCursor(page = page, endReached = endReached)
+                }
+                is ApiResult.Failure -> return false
+            }
+        }
+        return epoch == selectionEpoch
+    }
+
+    private fun adjustedLoaded(): List<NotificationItem> = loaded.map { item ->
+        when {
+            item.readKey in locallyUnread -> item.copy(unread = true)
+            item.readKey in locallyRead -> item.copy(unread = false)
+            else -> item
+        }
+    }
+
     private data class RepoCursor(val page: Int, val endReached: Boolean)
+}
+
+private fun NotificationItem.inMarkAllScope(state: NotificationUiState): Boolean {
+    if (!unread) return false
+    if (state.importantOnly && !isImportant()) return false
+    if (state.selectedRepoKey != null && repoKey != state.selectedRepoKey) return false
+    return when (state.kindFilter) {
+        NotificationKindFilter.Read -> false
+        NotificationKindFilter.All -> true
+        else -> matches(state.kindFilter)
+    }
 }
