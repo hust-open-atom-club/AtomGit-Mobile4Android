@@ -47,6 +47,8 @@ class NotificationViewModel @Inject constructor(
     private val locallyUnread = mutableSetOf<String>()
     private var knownRepos: List<NotificationRepoOption> = emptyList()
     private var job: Job? = null
+    private var selectionJob: Job? = null
+    private var selectionEpoch = 0
     private var started = false
 
     fun start() {
@@ -58,19 +60,22 @@ class NotificationViewModel @Inject constructor(
     fun refresh() = load(reset = true, reloadRepos = true)
 
     fun toggleImportant() {
-        _state.value = _state.value.copy(importantOnly = !_state.value.importantOnly)
+        _state.value = _state.value.copy(
+            importantOnly = !_state.value.importantOnly,
+            selectedThreadKeys = null,
+        )
         publish()
     }
 
     fun selectKind(filter: NotificationKindFilter) {
         if (filter == _state.value.kindFilter) return
-        _state.value = _state.value.copy(kindFilter = filter)
+        _state.value = _state.value.copy(kindFilter = filter, selectedThreadKeys = null)
         publish()
     }
 
     fun selectRepo(key: String?) {
         if (key == _state.value.selectedRepoKey) return
-        _state.value = _state.value.copy(selectedRepoKey = key)
+        _state.value = _state.value.copy(selectedRepoKey = key, selectedThreadKeys = null)
         publish()
     }
 
@@ -81,6 +86,7 @@ class NotificationViewModel @Inject constructor(
             importantOnly = false,
             kindFilter = NotificationKindFilter.All,
             selectedRepoKey = null,
+            selectedThreadKeys = null,
         )
         publish()
     }
@@ -116,25 +122,116 @@ class NotificationViewModel @Inject constructor(
      * 接口只有标已读。标未读先改本地状态，刷新后以服务端为准。
      */
     fun markUnread(thread: NotificationThread) {
-        val ids = thread.ids
-        if (ids.isEmpty()) return
-        ids.forEach { id ->
-            val key = "${thread.owner}/${thread.repo}/$id"
-            locallyUnread += key
-            locallyRead -= key
-        }
-        loaded = loaded.map { item ->
-            if (item.owner == thread.owner && item.repo == thread.repo && item.id in ids) {
-                item.copy(unread = true)
-            } else {
-                item
-            }
-        }
+        if (thread.ids.isEmpty()) return
+        applyLocalUnread(listOf(thread))
         publish()
+    }
+
+    private fun applyLocalUnread(threads: List<NotificationThread>) {
+        val idKeys = threads.flatMap { thread ->
+            thread.ids.map { id -> "${thread.owner}/${thread.repo}/$id" }
+        }.toSet()
+        if (idKeys.isEmpty()) return
+        locallyUnread += idKeys
+        locallyRead -= idKeys
+        loaded = loaded.map { item ->
+            if (item.readKey in idKeys) item.copy(unread = true) else item
+        }
     }
 
     fun toggleRead(thread: NotificationThread) {
         if (thread.unread) markRead(thread) else markUnread(thread)
+    }
+
+    fun startSelection(key: String) {
+        if (_state.value.selectionBusy) return
+        if (_state.value.threads.none { it.key == key }) return
+        _state.value = _state.value.copy(selectedThreadKeys = setOf(key))
+    }
+
+    fun toggleSelected(key: String) {
+        val current = _state.value.selectedThreadKeys ?: return
+        if (_state.value.selectionBusy) return
+        if (_state.value.threads.none { it.key == key }) return
+        val next = if (key in current) current - key else current + key
+        _state.value = _state.value.copy(selectedThreadKeys = next)
+    }
+
+    fun toggleSelectAll() {
+        val current = _state.value.selectedThreadKeys ?: return
+        if (_state.value.selectionBusy) return
+        val visible = _state.value.threads.map { it.key }.toSet()
+        val next = if (visible.isNotEmpty() && current.containsAll(visible)) emptySet() else visible
+        _state.value = _state.value.copy(selectedThreadKeys = next)
+    }
+
+    fun exitSelection() {
+        val selecting = _state.value.selectedThreadKeys != null || _state.value.selectionBusy
+        selectionEpoch += 1
+        selectionJob?.cancel()
+        selectionJob = null
+        if (!selecting) return
+        _state.value = _state.value.copy(selectedThreadKeys = null, selectionBusy = false)
+        publish()
+    }
+
+    fun markSelectedRead() {
+        val selected = _state.value.selectedThreadKeys ?: return
+        if (_state.value.selectionBusy) return
+        val pending = _state.value.threads.filter { it.key in selected && it.unreadIds.isNotEmpty() }
+        if (pending.isEmpty()) {
+            _state.value = _state.value.copy(selectedThreadKeys = null)
+            return
+        }
+        _state.value = _state.value.copy(selectionBusy = true, notice = null)
+        selectionEpoch += 1
+        val epoch = selectionEpoch
+        selectionJob?.cancel()
+        selectionJob = viewModelScope.launch {
+            val failedKeys = mutableSetOf<String>()
+            var failedRepos = 0
+            pending.groupBy { it.repoKey }.forEach { (_, group) ->
+                coroutineContext.ensureActive()
+                val sample = group.first()
+                val ids = group.flatMap { it.unreadIds }.distinct()
+                when (notifications.markRead(sample.owner, sample.repo, ids)) {
+                    is ApiResult.Success -> ids.forEach { id ->
+                        val readKey = "${sample.owner}/${sample.repo}/$id"
+                        locallyRead += readKey
+                        locallyUnread -= readKey
+                    }
+                    is ApiResult.Failure -> {
+                        failedRepos += 1
+                        failedKeys += group.map { it.key }
+                    }
+                }
+            }
+            if (epoch != selectionEpoch) {
+                publish()
+                return@launch
+            }
+            coroutineContext.ensureActive()
+            val notice = if (failedRepos == 0) null else "有 $failedRepos 个仓库标为已读失败"
+            _state.value = _state.value.copy(
+                selectedThreadKeys = if (failedKeys.isEmpty()) null else failedKeys,
+                selectionBusy = false,
+                notice = notice,
+            )
+            publish(notice = notice)
+        }
+    }
+
+    fun markSelectedUnread() {
+        val selected = _state.value.selectedThreadKeys ?: return
+        if (_state.value.selectionBusy) return
+        val threads = _state.value.threads.filter { it.key in selected }
+        if (threads.isEmpty()) {
+            _state.value = _state.value.copy(selectedThreadKeys = null)
+            return
+        }
+        applyLocalUnread(threads)
+        _state.value = _state.value.copy(selectedThreadKeys = null, notice = null)
+        publish(notice = null)
     }
 
     fun showNotice(message: String) {
@@ -143,11 +240,14 @@ class NotificationViewModel @Inject constructor(
 
     private fun load(reset: Boolean, reloadRepos: Boolean) {
         job?.cancel()
+        if (reset) selectionJob?.cancel()
         _state.value = _state.value.copy(
             isLoading = reset,
             isLoadingMore = !reset,
             error = null,
             notice = null,
+            selectedThreadKeys = if (reset) null else _state.value.selectedThreadKeys,
+            selectionBusy = if (reset) false else _state.value.selectionBusy,
         )
         job = viewModelScope.launch {
             val repoList = if (reloadRepos || knownRepos.isEmpty()) {
@@ -275,6 +375,7 @@ class NotificationViewModel @Inject constructor(
             current.selectedRepoKey == null || thread.repoKey == current.selectedRepoKey
         }
         val endReached = knownRepos.isEmpty() || knownRepos.all { cursors[it.key]?.endReached == true }
+        val visibleKeys = threads.mapTo(HashSet(threads.size)) { it.key }
         _state.value = current.copy(
             repos = knownRepos,
             threads = threads,
@@ -284,6 +385,7 @@ class NotificationViewModel @Inject constructor(
             error = error,
             partialFailures = partialFailures,
             notice = notice,
+            selectedThreadKeys = current.selectedThreadKeys?.intersect(visibleKeys),
         )
     }
 

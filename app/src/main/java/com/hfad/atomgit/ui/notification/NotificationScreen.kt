@@ -1,5 +1,6 @@
 package com.hfad.atomgit.ui.notification
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -109,6 +111,12 @@ fun NotificationScreen(
         onRetry = viewModel::retry,
         onLoadMore = viewModel::loadMore,
         onToggleRead = viewModel::toggleRead,
+        onStartSelection = viewModel::startSelection,
+        onToggleSelected = viewModel::toggleSelected,
+        onExitSelection = viewModel::exitSelection,
+        onToggleSelectAll = viewModel::toggleSelectAll,
+        onMarkSelectedRead = viewModel::markSelectedRead,
+        onMarkSelectedUnread = viewModel::markSelectedUnread,
         onOpen = { thread ->
             viewModel.markRead(thread)
             when (val target = thread.target) {
@@ -138,9 +146,17 @@ fun NotificationInbox(
     onLoadMore: () -> Unit,
     onToggleRead: (NotificationThread) -> Unit,
     onOpen: (NotificationThread) -> Unit,
+    onStartSelection: (String) -> Unit,
+    onToggleSelected: (String) -> Unit,
+    onExitSelection: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    onMarkSelectedRead: () -> Unit,
+    onMarkSelectedUnread: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val selecting = state.selectedThreadKeys != null
+    BackHandler(enabled = selecting, onBack = onExitSelection)
     val refreshing = state.isLoading && state.threads.isNotEmpty()
     val pullState = rememberPullToRefreshState()
     Column(
@@ -151,14 +167,31 @@ fun NotificationInbox(
     ) {
         Surface(color = colors.surface) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                AtomTopBar(title = "通知")
-                FilterRow(
-                    state = state,
-                    onToggleImportant = onToggleImportant,
-                    onClearFilters = onClearFilters,
-                    onSelectKind = onSelectKind,
-                    onSelectRepo = onSelectRepo,
-                )
+                if (selecting) {
+                    val selectedKeys = state.selectedThreadKeys.orEmpty()
+                    SelectionTopBar(
+                        count = selectedKeys.size,
+                        allSelected = state.threads.isNotEmpty() && selectedKeys.size == state.threads.size,
+                        canMarkRead = state.threads.any { it.key in selectedKeys && it.unreadIds.isNotEmpty() },
+                        canMarkUnread = state.threads.any { thread ->
+                            thread.key in selectedKeys && thread.ids.any { it !in thread.unreadIds }
+                        },
+                        busy = state.selectionBusy,
+                        onClose = onExitSelection,
+                        onToggleAll = onToggleSelectAll,
+                        onMarkRead = onMarkSelectedRead,
+                        onMarkUnread = onMarkSelectedUnread,
+                    )
+                } else {
+                    AtomTopBar(title = "通知")
+                    FilterRow(
+                        state = state,
+                        onToggleImportant = onToggleImportant,
+                        onClearFilters = onClearFilters,
+                        onSelectKind = onSelectKind,
+                        onSelectRepo = onSelectRepo,
+                    )
+                }
                 val notice = state.notice
                 if (state.partialFailures.isNotEmpty() || notice != null) {
                     Column(
@@ -212,6 +245,8 @@ fun NotificationInbox(
                     listState = listState,
                     onOpen = onOpen,
                     onToggleRead = onToggleRead,
+                    onStartSelection = onStartSelection,
+                    onToggleSelected = onToggleSelected,
                     onLoadMore = onLoadMore,
                     onRetry = onRetry,
                 )
@@ -452,6 +487,8 @@ private fun NotificationList(
     listState: LazyListState,
     onOpen: (NotificationThread) -> Unit,
     onToggleRead: (NotificationThread) -> Unit,
+    onStartSelection: (String) -> Unit,
+    onToggleSelected: (String) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -469,9 +506,15 @@ private fun NotificationList(
             items = state.threads,
             key = { it.key },
         ) { thread ->
+            val selecting = state.selectedThreadKeys != null
             SwipeableNotificationRow(
                 thread = thread,
-                onOpen = { onOpen(thread) },
+                selecting = selecting,
+                selected = thread.key in state.selectedThreadKeys.orEmpty(),
+                onOpen = {
+                    if (selecting) onToggleSelected(thread.key) else onOpen(thread)
+                },
+                onLongPress = { onStartSelection(thread.key) },
                 onToggleRead = { onToggleRead(thread) },
             )
         }
@@ -521,7 +564,10 @@ private val SwipeUnreadEnd = Color(0xFF3949AB)
 @Composable
 private fun SwipeableNotificationRow(
     thread: NotificationThread,
+    selecting: Boolean,
+    selected: Boolean,
     onOpen: () -> Unit,
+    onLongPress: () -> Unit,
     onToggleRead: () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -557,6 +603,15 @@ private fun SwipeableNotificationRow(
             }
             else -> Unit
         }
+    }
+    if (selecting) {
+        NotificationRow(
+            thread = thread,
+            onClick = onOpen,
+            selected = selected,
+            selecting = true,
+        )
+        return
     }
     SwipeToDismissBox(
         state = dismissState,
@@ -598,7 +653,77 @@ private fun SwipeableNotificationRow(
         NotificationRow(
             thread = thread,
             onClick = onOpen,
+            onLongClick = onLongPress,
         )
+    }
+}
+
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    allSelected: Boolean,
+    canMarkRead: Boolean,
+    canMarkUnread: Boolean,
+    busy: Boolean,
+    onClose: () -> Unit,
+    onToggleAll: () -> Unit,
+    onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("notification-selection-bar"),
+        color = colors.surface,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(InboxLayout.titleBarHeight)
+                .padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.testTag("notification-selection-close"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "退出多选",
+                )
+            }
+            Text(
+                text = "已选 $count",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(
+                onClick = onToggleAll,
+                enabled = !busy,
+                modifier = Modifier.testTag("notification-selection-all"),
+            ) {
+                Text(text = if (allSelected) "取消" else "全选")
+            }
+            TextButton(
+                onClick = onMarkRead,
+                enabled = !busy && canMarkRead,
+                modifier = Modifier.testTag("notification-selection-read"),
+            ) {
+                Text(text = "已读")
+            }
+            TextButton(
+                onClick = onMarkUnread,
+                enabled = !busy && canMarkUnread,
+                modifier = Modifier.testTag("notification-selection-unread"),
+            ) {
+                Text(text = "未读")
+            }
+        }
     }
 }
 

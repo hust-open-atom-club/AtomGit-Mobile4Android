@@ -24,6 +24,9 @@ data class NotificationUiState(
     val error: ApiError? = null,
     val partialFailures: List<SourceFailure> = emptyList(),
     val notice: String? = null,
+    /** null 表示未进入多选；空集合表示已进入，但当前没有勾选。 */
+    val selectedThreadKeys: Set<String>? = null,
+    val selectionBusy: Boolean = false,
 ) {
     val hasActiveFilter: Boolean
         get() = importantOnly ||

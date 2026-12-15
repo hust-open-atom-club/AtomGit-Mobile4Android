@@ -256,6 +256,12 @@ private fun NotificationPreview() {
             onRetry = {},
             onLoadMore = {},
             onToggleRead = {},
+            onStartSelection = {},
+            onToggleSelected = {},
+            onExitSelection = {},
+            onToggleSelectAll = {},
+            onMarkSelectedRead = {},
+            onMarkSelectedUnread = {},
             onOpen = {},
         )
     }
