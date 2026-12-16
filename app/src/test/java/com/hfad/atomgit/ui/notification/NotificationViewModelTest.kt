@@ -206,6 +206,228 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun longPressStartsSelectionAndToggleChangesIt() = runTest {
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30), issue("n2", 8))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        val keys = viewModel.state.value.threads.map { it.key }
+        viewModel.startSelection(keys.first())
+
+        assertEquals(setOf(keys.first()), viewModel.state.value.selectedThreadKeys)
+        viewModel.toggleSelected(keys.last())
+        assertEquals(keys.toSet(), viewModel.state.value.selectedThreadKeys)
+        viewModel.toggleSelected(keys.first())
+        assertEquals(setOf(keys.last()), viewModel.state.value.selectedThreadKeys)
+        viewModel.exitSelection()
+        assertNull(viewModel.state.value.selectedThreadKeys)
+        assertTrue(notifications.marks.isEmpty())
+    }
+
+    @Test
+    fun selectAllThenAgainClearsChecksButStaysInMode() = runTest {
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30), issue("n2", 8))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        val keys = viewModel.state.value.threads.map { it.key }.toSet()
+        viewModel.startSelection(keys.first())
+        viewModel.toggleSelectAll()
+        assertEquals(keys, viewModel.state.value.selectedThreadKeys)
+        viewModel.toggleSelectAll()
+        assertEquals(emptySet<String>(), viewModel.state.value.selectedThreadKeys)
+    }
+
+    @Test
+    fun changingFilterExitsSelection() = runTest {
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30, type = "event"))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.startSelection(viewModel.state.value.threads.single().key)
+        viewModel.selectKind(NotificationKindFilter.Event)
+
+        assertNull(viewModel.state.value.selectedThreadKeys)
+    }
+
+    @Test
+    fun markSelectedReadGroupsIdsByRepoAndClearsSelection() = runTest {
+        notifications.enqueue(
+            "acme",
+            "demo",
+            unread = false,
+            ApiResult.Success(listOf(issue("n1", 30), issue("n2", 8))),
+        )
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        val first = viewModel.state.value.threads.first().key
+        viewModel.startSelection(first)
+        viewModel.toggleSelectAll()
+        viewModel.markSelectedRead()
+
+        assertEquals(setOf("demo", "other"), notifications.marks.map { it.repo }.toSet())
+        assertEquals(setOf("n1", "n2"), notifications.marks.first { it.repo == "demo" }.ids.toSet())
+        assertEquals(listOf("n3"), notifications.marks.first { it.repo == "other" }.ids)
+        assertTrue(viewModel.state.value.threads.isEmpty())
+        assertNull(viewModel.state.value.selectedThreadKeys)
+    }
+
+    @Test
+    fun markSelectedReadKeepsFailedRepoSelected() = runTest {
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
+        notifications.failingRepos = setOf("acme/other")
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.startSelection(viewModel.state.value.threads.first().key)
+        viewModel.toggleSelectAll()
+        viewModel.markSelectedRead()
+
+        assertEquals(setOf("acme/other|issue|4"), viewModel.state.value.selectedThreadKeys)
+        assertEquals(listOf(4), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number })
+        assertEquals("有 1 个仓库标为已读失败", viewModel.state.value.notice)
+        assertFalse(viewModel.state.value.selectionBusy)
+    }
+
+    @Test
+    fun markSelectedUnreadIsLocalAndDropsReadFilter() = runTest {
+        notifications.enqueue(
+            "acme",
+            "demo",
+            unread = false,
+            ApiResult.Success(listOf(issue("n1", 30, unread = false), issue("n2", 8, unread = false))),
+        )
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.selectKind(NotificationKindFilter.Read)
+        viewModel.startSelection(viewModel.state.value.threads.first().key)
+        viewModel.toggleSelectAll()
+        viewModel.markSelectedUnread()
+
+        assertTrue(viewModel.state.value.threads.isEmpty())
+        assertNull(viewModel.state.value.selectedThreadKeys)
+        assertTrue(notifications.marks.isEmpty())
+        viewModel.selectKind(NotificationKindFilter.All)
+        assertEquals(setOf(30, 8), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number }.toSet())
+        assertTrue(viewModel.state.value.threads.all { it.unread })
+    }
+
+    @Test
+    fun markAllReadMarksLoadedUnreadAndLeavesAlreadyRead() = runTest {
+        notifications.enqueue(
+            "acme",
+            "demo",
+            unread = false,
+            ApiResult.Success(listOf(issue("n1", 30), issue("n2", 8, unread = false))),
+        )
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.markAllRead()
+
+        assertEquals(setOf("demo", "other"), notifications.marks.map { it.repo }.toSet())
+        assertEquals(listOf("n1"), notifications.marks.first { it.repo == "demo" }.ids)
+        assertEquals(listOf("n3"), notifications.marks.first { it.repo == "other" }.ids)
+        assertTrue(viewModel.state.value.threads.isEmpty())
+        assertFalse(viewModel.state.value.markingAllRead)
+        viewModel.selectKind(NotificationKindFilter.Read)
+        assertEquals(setOf(30, 8, 4), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number }.toSet())
+    }
+
+    @Test
+    fun markAllReadCollectsLaterPagesBeforeSubmitting() = runTest {
+        val firstPage = (1..20).map { issue("n$it", it) }
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(firstPage))
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n21", 21))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        assertEquals(20, viewModel.state.value.threads.size)
+        viewModel.markAllRead()
+
+        assertEquals(listOf(1, 2), notifications.calls.filter { it.repo == "demo" }.map { it.page })
+        assertEquals((1..21).map { "n$it" }.toSet(), notifications.marks.single().ids.toSet())
+        assertTrue(viewModel.state.value.threads.isEmpty())
+    }
+
+    @Test
+    fun markAllReadDoesNotSubmitRepoItCouldNotFinishReading() = runTest {
+        val firstPage = (1..20).map { issue("n$it", it) }
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(firstPage))
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Failure(ApiError.Network))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.markAllRead()
+
+        assertTrue(notifications.marks.isEmpty())
+        assertEquals(20, viewModel.state.value.threads.size)
+        assertEquals("有 1 个仓库没能标为已读", viewModel.state.value.notice)
+        assertFalse(viewModel.state.value.markingAllRead)
+    }
+
+    @Test
+    fun markAllReadKeepsRepoWhoseSubmitFailed() = runTest {
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
+        notifications.failingRepos = setOf("acme/other")
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.markAllRead()
+
+        assertEquals(listOf(4), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number })
+        assertEquals("有 1 个仓库没能标为已读", viewModel.state.value.notice)
+    }
+
+    @Test
+    fun markAllReadStaysInsideRepoAndKindFilters() = runTest {
+        notifications.enqueue(
+            "acme",
+            "demo",
+            unread = false,
+            ApiResult.Success(listOf(issue("n1", 30, type = "event"), issue("n2", 8, type = "referer"))),
+        )
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.selectRepo("acme/demo")
+        viewModel.toggleImportant()
+        viewModel.markAllRead()
+
+        assertEquals(listOf("n2"), notifications.marks.single().ids)
+        assertEquals("demo", notifications.marks.single().repo)
+        viewModel.clearFilters()
+        assertEquals(setOf(30, 4), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number }.toSet())
+    }
+
+    @Test
+    fun markAllReadOnReadFilterDoesNothing() = runTest {
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30, unread = false))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.selectKind(NotificationKindFilter.Read)
+        viewModel.markAllRead()
+
+        assertTrue(notifications.marks.isEmpty())
+        assertEquals(listOf(30), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number })
+    }
+
+    @Test
     fun toggleReadMarksReadAndLeavesInbox() = runTest {
         notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30))))
         notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
@@ -271,6 +493,7 @@ class NotificationViewModelTest {
         val calls = mutableListOf<ListCall>()
         val marks = mutableListOf<MarkCall>()
         var markResult: ApiResult<Unit> = ApiResult.Success(Unit)
+        var failingRepos: Set<String> = emptySet()
         private val scripts = mutableMapOf<String, ArrayDeque<ApiResult<List<NotificationItem>>>>()
 
         fun enqueue(
@@ -299,6 +522,7 @@ class NotificationViewModelTest {
             ids: List<String>,
         ): ApiResult<Unit> {
             marks += MarkCall(owner, repo, ids)
+            if ("$owner/$repo" in failingRepos) return ApiResult.Failure(ApiError.Network)
             return markResult
         }
     }
