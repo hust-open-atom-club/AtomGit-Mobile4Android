@@ -38,3 +38,11 @@ enum class PullState(private val wire: String) {
 
     override fun toString(): String = wire
 }
+
+/** 流水线运行状态筛选，`All` 不传 status 参数 */
+enum class CiStatusFilter(val wire: String?) {
+    All(null),
+    Running("RUNNING"),
+    Failed("FAILED"),
+    Completed("COMPLETED"),
+}
