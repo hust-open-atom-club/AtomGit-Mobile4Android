@@ -123,7 +123,7 @@ class ReadmeImageTest {
                 RepoDetailContent(
                     state = state, onBack = {}, onTab = {}, onDirectory = {}, onRef = {},
                     onRefresh = {}, onRetry = {}, onRetryHeader = {}, onRetryReadme = {},
-                    onLoadMore = {}, onOpenFile = {}, onOpenLink = {}, readmeImages = loader,
+                    onLoadMore = {}, onOpenFile = {}, onOpenLink = {}, onOpenIssues = {}, readmeImages = loader,
                 )
             }
         }
