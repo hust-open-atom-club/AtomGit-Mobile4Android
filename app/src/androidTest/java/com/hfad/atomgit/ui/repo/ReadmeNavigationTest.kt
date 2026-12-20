@@ -62,7 +62,7 @@ class ReadmeNavigationTest {
                         RepoDetailContent(
                             state = state.copy(readme = readme.value), onBack = {}, onTab = {}, onDirectory = {}, onRef = {},
                             onRefresh = {}, onRetry = {}, onRetryHeader = {}, onRetryReadme = {},
-                            onLoadMore = {}, onOpenFile = {},
+                            onLoadMore = {}, onOpenFile = {}, onOpenIssues = {},
                             onOpenLink = { target ->
                                 assertEquals(url, target)
                                 val file = parseAtomGitLink(target) as AtomGitLink.File

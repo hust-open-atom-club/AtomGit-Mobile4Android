@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.SavedStateHandle
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -92,6 +93,12 @@ class NavigationSmokeTest {
             }
         }
 
+        // 模拟器首次起测试 Activity 可能还没挂上 Compose 根，等它出现再断言
+        composeRule.waitUntil(10_000) {
+            runCatching {
+                composeRule.onAllNodesWithTag("screen-todo").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
+        }
         composeRule.onNodeWithTag("screen-todo").assertIsDisplayed()
         composeRule.onNodeWithTag("todo-group-Pending").assertIsDisplayed()
         composeRule.onNodeWithTag("todo-source-AssignedIssues").assertIsDisplayed()
