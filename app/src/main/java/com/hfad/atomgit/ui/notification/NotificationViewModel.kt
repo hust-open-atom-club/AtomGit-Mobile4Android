@@ -144,6 +144,14 @@ class NotificationViewModel @Inject constructor(
             locallyUnread.clear()
             if (next.isEmpty()) {
                 job?.cancel()
+                selectionEpoch += 1
+                selectionJob?.cancel()
+                selectionJob = null
+                _state.value = _state.value.copy(
+                    markingAllRead = false,
+                    selectionBusy = false,
+                    selectedThreadKeys = null,
+                )
                 publish(
                     isLoading = false,
                     isLoadingMore = false,

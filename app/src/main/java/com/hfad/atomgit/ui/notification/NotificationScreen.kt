@@ -973,7 +973,7 @@ private fun ProjectPickerSheet(
                             )
                         }
                     }
-                    if (!picker.endReached) {
+                    if (!picker.endReached || picker.error != null) {
                         item(key = "picker-footer") {
                             Box(
                                 modifier = Modifier
@@ -981,13 +981,22 @@ private fun ProjectPickerSheet(
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                LaunchedEffect(picker.items.size) {
-                                    if (listState.canScrollForward || picker.items.isNotEmpty()) {
-                                        onLoadMore()
+                                if (picker.error != null) {
+                                    TextButton(
+                                        onClick = onRetry,
+                                        modifier = Modifier.testTag("notification-project-retry"),
+                                    ) {
+                                        Text(text = "加载失败，点击重试")
                                     }
-                                }
-                                if (picker.isLoadingMore) {
-                                    CircularProgressIndicator(strokeWidth = 2.dp)
+                                } else {
+                                    LaunchedEffect(picker.items.size) {
+                                        if (listState.canScrollForward || picker.items.isNotEmpty()) {
+                                            onLoadMore()
+                                        }
+                                    }
+                                    if (picker.isLoadingMore) {
+                                        CircularProgressIndicator(strokeWidth = 2.dp)
+                                    }
                                 }
                             }
                         }

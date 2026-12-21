@@ -14,8 +14,9 @@ import com.hfad.atomgit.data.repository.NotificationPreferencesRepository
 import com.hfad.atomgit.data.repository.NotificationRepository
 import com.hfad.atomgit.data.repository.RepoRepository
 import com.hfad.atomgit.data.repository.mapping.parseNotificationTime
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -507,6 +508,53 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun pickerRetryLoadsNextPageAfterLaterPageFails() = runTest {
+        repos.enqueuePage(1, ApiResult.Success(PagedItems(repos.defaultRepos)))
+        repos.enqueuePage(2, ApiResult.Failure(ApiError.Network))
+        repos.enqueuePage(
+            2,
+            ApiResult.Success(PagedItems(listOf(RepoSummary(ownerPath = "acme", path = "third", name = "third")))),
+        )
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.openProjectPicker()
+        viewModel.loadMorePicker()
+
+        val failed = viewModel.state.value.picker
+        assertEquals(listOf("acme/demo", "acme/other"), failed?.items?.map { it.key })
+        assertEquals(ApiError.Network, failed?.error)
+
+        viewModel.retryPicker()
+
+        val recovered = viewModel.state.value.picker
+        assertEquals(listOf("acme/demo", "acme/other", "acme/third"), recovered?.items?.map { it.key })
+        assertNull(recovered?.error)
+    }
+
+    @Test
+    fun clearingProjectsCancelsMarkAllRead() = runTest {
+        val firstPage = (1..20).map { issue("n$it", it) }
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(firstPage))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        notifications.holdList = CompletableDeferred()
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n21", 21))))
+        viewModel.markAllRead()
+        assertTrue(viewModel.state.value.markingAllRead)
+
+        viewModel.confirmProjects(emptySet())
+        notifications.holdList?.complete(Unit)
+
+        assertTrue(viewModel.state.value.needsProjectSelection)
+        assertTrue(viewModel.state.value.threads.isEmpty())
+        assertFalse(viewModel.state.value.markingAllRead)
+        assertTrue(notifications.marks.isEmpty())
+    }
+
+    @Test
     fun savedProjectsAreRestoredOnStart() = runTest {
         preferences.selected = setOf("acme/other")
         notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
@@ -551,9 +599,14 @@ class NotificationViewModelTest {
     )
 
     private class FakeRepoRepository(
-        private val repos: List<RepoSummary>,
+        val defaultRepos: List<RepoSummary>,
     ) : RepoRepository {
         var calls: Int = 0
+        private val pages = mutableMapOf<Int, ArrayDeque<ApiResult<PagedItems<RepoSummary>>>>()
+
+        fun enqueuePage(page: Int, result: ApiResult<PagedItems<RepoSummary>>) {
+            pages.getOrPut(page) { ArrayDeque() }.addLast(result)
+        }
 
         override suspend fun listMine(
             query: String,
@@ -563,7 +616,8 @@ class NotificationViewModelTest {
             perPage: Int,
         ): ApiResult<PagedItems<RepoSummary>> {
             calls += 1
-            return ApiResult.Success(PagedItems(repos))
+            pages[page]?.removeFirstOrNull()?.let { return it }
+            return ApiResult.Success(PagedItems(if (page == 1) defaultRepos else emptyList()))
         }
 
         override suspend fun countMine(): Long? = null
@@ -607,6 +661,7 @@ class NotificationViewModelTest {
         val marks = mutableListOf<MarkCall>()
         var markResult: ApiResult<Unit> = ApiResult.Success(Unit)
         var failingRepos: Set<String> = emptySet()
+        var holdList: CompletableDeferred<Unit>? = null
         private val scripts = mutableMapOf<String, ArrayDeque<ApiResult<List<NotificationItem>>>>()
 
         fun enqueue(
@@ -626,6 +681,7 @@ class NotificationViewModelTest {
             perPage: Int,
         ): ApiResult<List<NotificationItem>> {
             calls += ListCall(owner, repo, unread, page, perPage)
+            holdList?.await()
             return scripts["$owner/$repo/$unread"]?.removeFirstOrNull() ?: ApiResult.Success(emptyList())
         }
 
