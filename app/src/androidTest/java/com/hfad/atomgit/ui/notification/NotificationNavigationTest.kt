@@ -12,8 +12,11 @@ import com.hfad.atomgit.data.model.RepoSort
 import com.hfad.atomgit.data.model.RepoSummary
 import com.hfad.atomgit.data.model.RepoVisibility
 import com.hfad.atomgit.data.remote.error.ApiResult
+import com.hfad.atomgit.data.alert.AlertMemory
+import com.hfad.atomgit.data.repository.NotificationPreferencesRepository
 import com.hfad.atomgit.data.repository.NotificationRepository
 import com.hfad.atomgit.data.repository.RepoRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.hfad.atomgit.ui.theme.AtomGitTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -38,6 +41,7 @@ class NotificationNavigationTest {
                 ),
             ),
             repos = FakeRepoRepository(),
+            preferences = FakeNotificationPreferences(setOf("alice/demo")),
         )
 
         composeRule.setContent {
@@ -113,5 +117,23 @@ class NotificationNavigationTest {
         )
 
         override suspend fun countMine(): Long? = 1
+    }
+
+    private class FakeNotificationPreferences(
+        private var selected: Set<String>,
+    ) : NotificationPreferencesRepository {
+        override val enabled = MutableStateFlow(false)
+        override suspend fun isEnabled(): Boolean = false
+        override suspend fun setEnabled(enabled: Boolean) = Unit
+        override suspend fun memory(): AlertMemory = AlertMemory()
+        override suspend fun saveMemory(memory: AlertMemory) = Unit
+        override suspend fun clearSeen() = Unit
+        override suspend fun selectedProjects(): Set<String> = selected
+        override suspend fun saveSelectedProjects(keys: Set<String>) {
+            selected = keys
+        }
+        override suspend fun clearSelectedProjects() {
+            selected = emptySet()
+        }
     }
 }

@@ -202,6 +202,9 @@ private fun NotificationPreview() {
                 repos = listOf(
                     NotificationRepoOption("hust-open-atom-club", "AtomGit-Mobile4Android"),
                 ),
+                selectedProjects = listOf(
+                    NotificationRepoOption("hust-open-atom-club", "AtomGit-Mobile4Android"),
+                ),
                 threads = listOf(
                     NotificationThread(
                         key = "issue-30",
@@ -251,7 +254,13 @@ private fun NotificationPreview() {
             onToggleImportant = {},
             onClearFilters = {},
             onSelectKind = {},
-            onSelectRepo = {},
+            onChooseProjects = {},
+            onClosePicker = {},
+            onPickerQuery = {},
+            onTogglePickerProject = {},
+            onLoadMorePicker = {},
+            onRetryPicker = {},
+            onConfirmPicker = {},
             onRefresh = {},
             onRetry = {},
             onLoadMore = {},

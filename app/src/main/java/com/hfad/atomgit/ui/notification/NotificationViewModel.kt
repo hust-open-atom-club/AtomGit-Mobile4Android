@@ -8,6 +8,7 @@ import com.hfad.atomgit.data.model.RepoVisibility
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.remote.error.SourceFailure
+import com.hfad.atomgit.data.repository.NotificationPreferencesRepository
 import com.hfad.atomgit.data.repository.NotificationRepository
 import com.hfad.atomgit.data.repository.RepoRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,17 +27,20 @@ import javax.inject.Inject
 import kotlin.coroutines.coroutineContext
 
 /**
- * 通知没有跨仓库接口。初版没有选定项目，只拉最近推送的若干仓库，并限制并发，避免一次打开打满限流。
+ * 通知没有跨仓库接口。只拉用户选定的项目，并限制数量和并发，避免一次打开打满限流。
  * 列表一律用 unread=false 拉取；「已读」是收件箱里的客户端筛选。
  */
-private const val RepoCap = 8
+internal const val NotificationProjectCap = 8
 private const val FetchConcurrency = 3
 private const val PerPage = 20
+private const val PickerPerPage = 30
+private const val SearchDebounceMillis = 300L
 
 @HiltViewModel
 class NotificationViewModel @Inject constructor(
     private val notifications: NotificationRepository,
     private val repos: RepoRepository,
+    private val preferences: NotificationPreferencesRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NotificationUiState())
@@ -46,18 +51,111 @@ class NotificationViewModel @Inject constructor(
     private val locallyRead = mutableSetOf<String>()
     private val locallyUnread = mutableSetOf<String>()
     private var knownRepos: List<NotificationRepoOption> = emptyList()
+    private var selectedProjects: List<NotificationRepoOption> = emptyList()
     private var job: Job? = null
     private var selectionJob: Job? = null
+    private var pickerJob: Job? = null
+    private var pickerQueryJob: Job? = null
+    private var pickerPage = 0
     private var selectionEpoch = 0
     private var started = false
 
     fun start() {
         if (started) return
         started = true
-        load(reset = true, reloadRepos = true)
+        _state.value = _state.value.copy(isLoading = true)
+        viewModelScope.launch {
+            selectedProjects = preferences.selectedProjects().mapNotNull(::parseProjectKey).take(NotificationProjectCap)
+            knownRepos = selectedProjects
+            if (selectedProjects.isEmpty()) {
+                loaded = emptyList()
+                publish(isLoading = false, isLoadingMore = false, error = null, partialFailures = emptyList())
+            } else {
+                load(reset = true)
+            }
+        }
     }
 
-    fun refresh() = load(reset = true, reloadRepos = true)
+    fun refresh() {
+        if (selectedProjects.isEmpty()) return
+        load(reset = true)
+    }
+
+    fun openProjectPicker() {
+        val current = selectedProjects.map { it.key }.toSet()
+        _state.value = _state.value.copy(
+            picker = NotificationProjectPickerState(draftKeys = current, isLoading = true),
+        )
+        loadPicker(reset = true)
+    }
+
+    fun closeProjectPicker() {
+        pickerJob?.cancel()
+        pickerQueryJob?.cancel()
+        _state.value = _state.value.copy(picker = null)
+    }
+
+    fun onPickerQuery(query: String) {
+        val picker = _state.value.picker ?: return
+        if (query == picker.query) return
+        _state.value = _state.value.copy(picker = picker.copy(query = query))
+        pickerQueryJob?.cancel()
+        pickerQueryJob = viewModelScope.launch {
+            delay(SearchDebounceMillis)
+            loadPicker(reset = true)
+        }
+    }
+
+    fun togglePickerProject(key: String) {
+        val picker = _state.value.picker ?: return
+        val next = if (key in picker.draftKeys) {
+            picker.draftKeys - key
+        } else if (picker.draftKeys.size >= NotificationProjectCap) {
+            picker.draftKeys
+        } else {
+            picker.draftKeys + key
+        }
+        _state.value = _state.value.copy(picker = picker.copy(draftKeys = next))
+    }
+
+    fun loadMorePicker() {
+        val picker = _state.value.picker ?: return
+        if (picker.isLoading || picker.isLoadingMore || picker.endReached || picker.error != null) return
+        loadPicker(reset = false)
+    }
+
+    fun retryPicker() = loadPicker(reset = _state.value.picker?.items.isNullOrEmpty())
+
+    fun confirmPicker() {
+        val keys = _state.value.picker?.draftKeys ?: return
+        closeProjectPicker()
+        confirmProjects(keys)
+    }
+
+    fun confirmProjects(keys: Set<String>) {
+        viewModelScope.launch {
+            val next = keys.mapNotNull(::parseProjectKey).distinctBy { it.key }.take(NotificationProjectCap)
+            preferences.saveSelectedProjects(next.map { it.key }.toSet())
+            selectedProjects = next
+            knownRepos = next
+            loaded = emptyList()
+            cursors.clear()
+            locallyRead.clear()
+            locallyUnread.clear()
+            if (next.isEmpty()) {
+                job?.cancel()
+                publish(
+                    isLoading = false,
+                    isLoadingMore = false,
+                    error = null,
+                    partialFailures = emptyList(),
+                    notice = null,
+                )
+            } else {
+                load(reset = true)
+            }
+        }
+    }
 
     fun toggleImportant() {
         _state.value = _state.value.copy(
@@ -73,19 +171,12 @@ class NotificationViewModel @Inject constructor(
         publish()
     }
 
-    fun selectRepo(key: String?) {
-        if (key == _state.value.selectedRepoKey) return
-        _state.value = _state.value.copy(selectedRepoKey = key, selectedThreadKeys = null)
-        publish()
-    }
-
     fun clearFilters() {
         val current = _state.value
         if (!current.hasActiveFilter) return
         _state.value = current.copy(
             importantOnly = false,
             kindFilter = NotificationKindFilter.All,
-            selectedRepoKey = null,
             selectedThreadKeys = null,
         )
         publish()
@@ -94,10 +185,13 @@ class NotificationViewModel @Inject constructor(
     fun loadMore() {
         val current = _state.value
         if (current.markingAllRead || current.isLoading || current.isLoadingMore || current.endReached || current.error != null) return
-        load(reset = false, reloadRepos = false)
+        load(reset = false)
     }
 
-    fun retry() = load(reset = _state.value.threads.isEmpty(), reloadRepos = true)
+    fun retry() {
+        if (selectedProjects.isEmpty()) return
+        load(reset = _state.value.threads.isEmpty())
+    }
 
     fun markRead(thread: NotificationThread) {
         val ids = thread.unreadIds.ifEmpty { return }
@@ -255,7 +349,7 @@ class NotificationViewModel @Inject constructor(
         _state.value = current.copy(markingAllRead = true, notice = null, selectedThreadKeys = null)
         selectionJob?.cancel()
         selectionJob = viewModelScope.launch {
-            val scope = knownRepos.filter { current.selectedRepoKey == null || it.key == current.selectedRepoKey }
+            val scope = knownRepos
             val failedRepos = mutableSetOf<String>()
             for (repo in scope) {
                 if (epoch != selectionEpoch) {
@@ -304,7 +398,7 @@ class NotificationViewModel @Inject constructor(
         _state.value = _state.value.copy(notice = message)
     }
 
-    private fun load(reset: Boolean, reloadRepos: Boolean) {
+    private fun load(reset: Boolean) {
         job?.cancel()
         if (reset) {
             selectionEpoch += 1
@@ -320,39 +414,12 @@ class NotificationViewModel @Inject constructor(
             markingAllRead = if (reset) false else _state.value.markingAllRead,
         )
         job = viewModelScope.launch {
-            val repoList = if (reloadRepos || knownRepos.isEmpty()) {
-                when (val listed = repos.listMine(
-                    query = "",
-                    visibility = RepoVisibility.All,
-                    sort = RepoSort.PushedDesc,
-                    page = 1,
-                    perPage = RepoCap,
-                )) {
-                    is ApiResult.Failure -> {
-                        publish(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            error = if (loaded.isEmpty()) listed.error else null,
-                            notice = if (loaded.isEmpty()) null else "仓库列表加载失败",
-                        )
-                        return@launch
-                    }
-                    is ApiResult.Success -> listed.value.items.mapNotNull { item ->
-                        val owner = item.ownerPath
-                        val path = item.path
-                        if (owner.isBlank() || path.isBlank()) null else NotificationRepoOption(owner, path)
-                    }.distinctBy { it.key }
-                }
-            } else {
-                knownRepos
-            }
+            val repoList = selectedProjects
             knownRepos = repoList
             if (reset) {
                 cursors.clear()
-                if (reloadRepos) {
-                    locallyRead.clear()
-                    locallyUnread.clear()
-                }
+                locallyRead.clear()
+                locallyUnread.clear()
             }
             if (repoList.isEmpty()) {
                 loaded = emptyList()
@@ -435,19 +502,13 @@ class NotificationViewModel @Inject constructor(
         val shown = adjusted
             .filter { !current.importantOnly || it.isImportant() }
             .filter { it.matches(current.kindFilter) }
-        val threads = shown.toThreads().filter { thread ->
-            current.selectedRepoKey == null || thread.repoKey == current.selectedRepoKey
-        }
+        val threads = shown.toThreads()
         val endReached = knownRepos.isEmpty() || knownRepos.all { cursors[it.key]?.endReached == true }
-        val scopeRepos = if (current.selectedRepoKey == null) {
-            knownRepos
-        } else {
-            knownRepos.filter { it.key == current.selectedRepoKey }
-        }
-        val scopeEndReached = scopeRepos.isNotEmpty() && scopeRepos.all { cursors[it.key]?.endReached == true }
+        val scopeEndReached = knownRepos.isNotEmpty() && knownRepos.all { cursors[it.key]?.endReached == true }
         val visibleKeys = threads.mapTo(HashSet(threads.size)) { it.key }
         _state.value = current.copy(
             repos = knownRepos,
+            selectedProjects = selectedProjects,
             threads = threads,
             isLoading = isLoading,
             isLoadingMore = isLoadingMore,
@@ -495,13 +556,76 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
+    private fun loadPicker(reset: Boolean) {
+        val picker = _state.value.picker ?: return
+        pickerJob?.cancel()
+        val targetPage = if (reset) 1 else pickerPage + 1
+        _state.value = _state.value.copy(
+            picker = picker.copy(
+                isLoading = reset,
+                isLoadingMore = !reset,
+                error = null,
+            ),
+        )
+        pickerJob = viewModelScope.launch {
+            when (
+                val result = repos.listMine(
+                    query = picker.query,
+                    visibility = RepoVisibility.All,
+                    sort = RepoSort.PushedDesc,
+                    page = targetPage,
+                    perPage = PickerPerPage,
+                )
+            ) {
+                is ApiResult.Success -> {
+                    pickerPage = targetPage
+                    val mapped = result.value.items.mapNotNull { item ->
+                        val owner = item.ownerPath
+                        val path = item.path
+                        if (owner.isBlank() || path.isBlank()) null else NotificationRepoOption(owner, path)
+                    }
+                    val current = _state.value.picker ?: return@launch
+                    val known = if (reset) emptySet() else current.items.mapTo(mutableSetOf()) { it.key }
+                    val fresh = mapped.filterNot { it.key in known }.distinctBy { it.key }
+                    _state.value = _state.value.copy(
+                        picker = current.copy(
+                            items = if (reset) fresh else current.items + fresh,
+                            isLoading = false,
+                            isLoadingMore = false,
+                            endReached = result.value.items.isEmpty(),
+                            error = null,
+                        ),
+                    )
+                }
+                is ApiResult.Failure -> {
+                    val current = _state.value.picker ?: return@launch
+                    _state.value = _state.value.copy(
+                        picker = current.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            error = result.error,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     private data class RepoCursor(val page: Int, val endReached: Boolean)
+}
+
+private fun parseProjectKey(key: String): NotificationRepoOption? {
+    val slash = key.indexOf('/')
+    if (slash <= 0 || slash == key.lastIndex) return null
+    val owner = key.substring(0, slash)
+    val path = key.substring(slash + 1)
+    if (owner.isBlank() || path.isBlank() || path.contains('/')) return null
+    return NotificationRepoOption(owner, path)
 }
 
 private fun NotificationItem.inMarkAllScope(state: NotificationUiState): Boolean {
     if (!unread) return false
     if (state.importantOnly && !isImportant()) return false
-    if (state.selectedRepoKey != null && repoKey != state.selectedRepoKey) return false
     return when (state.kindFilter) {
         NotificationKindFilter.Read -> false
         NotificationKindFilter.All -> true

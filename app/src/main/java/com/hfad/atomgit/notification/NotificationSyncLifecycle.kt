@@ -33,6 +33,7 @@ class NotificationSyncLifecycle @Inject constructor(
                     wasLoggedIn = false
                     scheduler.cancel()
                     preferences.clearSeen()
+                    preferences.clearSelectedProjects()
                 }
             }
         }

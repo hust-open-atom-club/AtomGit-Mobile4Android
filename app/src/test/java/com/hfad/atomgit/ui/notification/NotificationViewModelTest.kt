@@ -1,6 +1,7 @@
 package com.hfad.atomgit.ui.notification
 
 import com.hfad.atomgit.MainDispatcherRule
+import com.hfad.atomgit.data.alert.AlertMemory
 import com.hfad.atomgit.data.model.NotificationItem
 import com.hfad.atomgit.data.model.NotificationTarget
 import com.hfad.atomgit.data.model.PagedItems
@@ -9,9 +10,11 @@ import com.hfad.atomgit.data.model.RepoSummary
 import com.hfad.atomgit.data.model.RepoVisibility
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
+import com.hfad.atomgit.data.repository.NotificationPreferencesRepository
 import com.hfad.atomgit.data.repository.NotificationRepository
 import com.hfad.atomgit.data.repository.RepoRepository
 import com.hfad.atomgit.data.repository.mapping.parseNotificationTime
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -33,6 +36,9 @@ class NotificationViewModelTest {
             RepoSummary(ownerPath = "acme", path = "demo", name = "demo"),
             RepoSummary(ownerPath = "acme", path = "other", name = "other"),
         ),
+    )
+    private val preferences = FakeNotificationPreferences(
+        selected = setOf("acme/demo", "acme/other"),
     )
 
     @Test
@@ -95,7 +101,7 @@ class NotificationViewModelTest {
     }
 
     @Test
-    fun kindAndRepoFiltersDoNotRefetch() = runTest {
+    fun kindFilterDoesNotRefetch() = runTest {
         notifications.enqueue(
             "acme",
             "demo",
@@ -108,7 +114,6 @@ class NotificationViewModelTest {
         viewModel.start()
         val calls = notifications.calls.size
         viewModel.selectKind(NotificationKindFilter.Mention)
-        viewModel.selectRepo("acme/demo")
 
         assertEquals(calls, notifications.calls.size)
         assertEquals(listOf(8), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number })
@@ -124,13 +129,11 @@ class NotificationViewModelTest {
         val calls = notifications.calls.size
         viewModel.toggleImportant()
         viewModel.selectKind(NotificationKindFilter.Event)
-        viewModel.selectRepo("acme/demo")
         viewModel.clearFilters()
 
         val state = viewModel.state.value
         assertEquals(false, state.importantOnly)
         assertEquals(NotificationKindFilter.All, state.kindFilter)
-        assertNull(state.selectedRepoKey)
         assertEquals(false, state.hasActiveFilter)
         assertEquals(calls, notifications.calls.size)
     }
@@ -392,7 +395,7 @@ class NotificationViewModelTest {
     }
 
     @Test
-    fun markAllReadStaysInsideRepoAndKindFilters() = runTest {
+    fun markAllReadStaysInsideSelectedProjectsAndKindFilters() = runTest {
         notifications.enqueue(
             "acme",
             "demo",
@@ -403,14 +406,20 @@ class NotificationViewModelTest {
 
         val viewModel = viewModel()
         viewModel.start()
-        viewModel.selectRepo("acme/demo")
+        notifications.enqueue(
+            "acme",
+            "demo",
+            unread = false,
+            ApiResult.Success(listOf(issue("n1", 30, type = "event"), issue("n2", 8, type = "referer"))),
+        )
+        viewModel.confirmProjects(setOf("acme/demo"))
         viewModel.toggleImportant()
         viewModel.markAllRead()
 
         assertEquals(listOf("n2"), notifications.marks.single().ids)
         assertEquals("demo", notifications.marks.single().repo)
         viewModel.clearFilters()
-        assertEquals(setOf(30, 4), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number }.toSet())
+        assertEquals(setOf(30), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number }.toSet())
     }
 
     @Test
@@ -439,13 +448,84 @@ class NotificationViewModelTest {
     }
 
     @Test
+    fun startWithoutSelectionDoesNotFetchNotifications() = runTest {
+        preferences.selected = emptySet()
+        val viewModel = viewModel()
+        viewModel.start()
+
+        val state = viewModel.state.value
+        assertTrue(state.needsProjectSelection)
+        assertTrue(state.threads.isEmpty())
+        assertTrue(notifications.calls.isEmpty())
+        assertEquals(0, repos.calls)
+    }
+
+    @Test
+    fun confirmProjectsFetchesOnlySelectedRepos() = runTest {
+        preferences.selected = emptySet()
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.confirmProjects(setOf("acme/demo"))
+
+        assertEquals(listOf("acme/demo"), notifications.calls.map { "${it.owner}/${it.repo}" })
+        assertEquals(listOf("acme/demo|issue|30"), viewModel.state.value.threads.map { it.key })
+        assertEquals(setOf("acme/demo"), viewModel.state.value.selectedProjects.map { it.key }.toSet())
+        assertEquals(setOf("acme/demo"), preferences.selected)
+        assertFalse(viewModel.state.value.needsProjectSelection)
+    }
+
+    @Test
+    fun confirmProjectsCapsSelectionAtEight() = runTest {
+        preferences.selected = emptySet()
+        val keys = (1..9).map { "acme/repo$it" }.toSet()
+        val viewModel = viewModel()
+        viewModel.start()
+        viewModel.confirmProjects(keys)
+
+        assertEquals(8, viewModel.state.value.selectedProjects.size)
+        assertEquals(8, preferences.selected.size)
+        assertEquals(8, notifications.calls.size)
+    }
+
+    @Test
+    fun clearingProjectsReturnsToEmptyStateWithoutFetching() = runTest {
+        notifications.enqueue("acme", "demo", unread = false, ApiResult.Success(listOf(issue("n1", 30))))
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(emptyList()))
+
+        val viewModel = viewModel()
+        viewModel.start()
+        val calls = notifications.calls.size
+        viewModel.confirmProjects(emptySet())
+
+        assertTrue(viewModel.state.value.needsProjectSelection)
+        assertTrue(viewModel.state.value.threads.isEmpty())
+        assertEquals(calls, notifications.calls.size)
+        assertTrue(preferences.selected.isEmpty())
+    }
+
+    @Test
+    fun savedProjectsAreRestoredOnStart() = runTest {
+        preferences.selected = setOf("acme/other")
+        notifications.enqueue("acme", "other", unread = false, ApiResult.Success(listOf(issue("n3", 4, repo = "other"))))
+
+        val viewModel = viewModel()
+        viewModel.start()
+
+        assertEquals(listOf("acme/other"), notifications.calls.map { "${it.owner}/${it.repo}" })
+        assertEquals(listOf(4), viewModel.state.value.threads.map { (it.target as NotificationTarget.Issue).number })
+    }
+
+    @Test
     fun formatNotificationAge_usesHourBucket() {
         val raw = "2026-11-23T04:00:00Z"
         val now = parseNotificationTime(raw)!! + 2 * 60 * 60 * 1000
         assertEquals("2 小时", formatNotificationAge(raw, now))
     }
 
-    private fun viewModel() = NotificationViewModel(notifications, repos)
+    private fun viewModel() = NotificationViewModel(notifications, repos, preferences)
 
     private fun issue(
         id: String,
@@ -487,6 +567,39 @@ class NotificationViewModelTest {
         }
 
         override suspend fun countMine(): Long? = null
+    }
+
+    private class FakeNotificationPreferences(
+        var selected: Set<String> = emptySet(),
+    ) : NotificationPreferencesRepository {
+        override val enabled = MutableStateFlow(false)
+        private var memory = AlertMemory()
+
+        override suspend fun isEnabled(): Boolean = enabled.value
+
+        override suspend fun setEnabled(enabled: Boolean) {
+            this.enabled.value = enabled
+        }
+
+        override suspend fun memory(): AlertMemory = memory
+
+        override suspend fun saveMemory(memory: AlertMemory) {
+            this.memory = memory
+        }
+
+        override suspend fun clearSeen() {
+            memory = AlertMemory()
+        }
+
+        override suspend fun selectedProjects(): Set<String> = selected
+
+        override suspend fun saveSelectedProjects(keys: Set<String>) {
+            selected = keys
+        }
+
+        override suspend fun clearSelectedProjects() {
+            selected = emptySet()
+        }
     }
 
     private class FakeNotificationRepository : NotificationRepository {

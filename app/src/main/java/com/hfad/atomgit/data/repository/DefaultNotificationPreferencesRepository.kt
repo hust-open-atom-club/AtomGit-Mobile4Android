@@ -77,9 +77,29 @@ class DefaultNotificationPreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun selectedProjects(): Set<String> = dataStore.data
+        .catch { e ->
+            if (e is IOException) emit(emptyPreferences()) else throw e
+        }
+        .map { prefs -> prefs[KEY_SELECTED_PROJECTS].orEmpty() }
+        .first()
+
+    override suspend fun saveSelectedProjects(keys: Set<String>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SELECTED_PROJECTS] = keys
+        }
+    }
+
+    override suspend fun clearSelectedProjects() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_SELECTED_PROJECTS)
+        }
+    }
+
     private companion object {
         val KEY_ENABLED = booleanPreferencesKey("alerts_enabled")
         val KEY_BASELINED = booleanPreferencesKey("alerts_baselined")
         val KEY_SEEN = stringSetPreferencesKey("alerts_seen")
+        val KEY_SELECTED_PROJECTS = stringSetPreferencesKey("notification_selected_projects")
     }
 }
