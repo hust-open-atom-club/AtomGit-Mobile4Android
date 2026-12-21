@@ -152,6 +152,12 @@ class SettingsViewModelTest {
         override suspend fun clearSeen() {
             memory = AlertMemory(baselined = false, seenKeys = emptySet())
         }
+
+        override suspend fun selectedProjects(): Set<String> = emptySet()
+
+        override suspend fun saveSelectedProjects(keys: Set<String>) = Unit
+
+        override suspend fun clearSelectedProjects() = Unit
     }
 
     private class FakeNotificationScheduler : NotificationScheduler {

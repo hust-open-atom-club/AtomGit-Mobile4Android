@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -31,6 +35,8 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -39,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SwipeToDismissBox
@@ -63,9 +70,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -94,7 +103,11 @@ fun NotificationScreen(
     val uriHandler = LocalUriHandler.current
     LaunchedEffect(Unit) { viewModel.start() }
     // 用户改筛选条件才回到顶部；从详情页返回时保持原位置
-    val filterKey = Triple(state.importantOnly, state.kindFilter, state.selectedRepoKey)
+    val filterKey = listOf(
+        state.importantOnly,
+        state.kindFilter,
+        state.selectedProjects.map { it.key },
+    )
     var lastFilterKey by remember { mutableStateOf(filterKey) }
     LaunchedEffect(filterKey) {
         if (lastFilterKey == filterKey) return@LaunchedEffect
@@ -107,7 +120,13 @@ fun NotificationScreen(
         onToggleImportant = viewModel::toggleImportant,
         onClearFilters = viewModel::clearFilters,
         onSelectKind = viewModel::selectKind,
-        onSelectRepo = viewModel::selectRepo,
+        onChooseProjects = viewModel::openProjectPicker,
+        onClosePicker = viewModel::closeProjectPicker,
+        onPickerQuery = viewModel::onPickerQuery,
+        onTogglePickerProject = viewModel::togglePickerProject,
+        onLoadMorePicker = viewModel::loadMorePicker,
+        onRetryPicker = viewModel::retryPicker,
+        onConfirmPicker = viewModel::confirmPicker,
         onRefresh = viewModel::refresh,
         onRetry = viewModel::retry,
         onLoadMore = viewModel::loadMore,
@@ -142,7 +161,13 @@ fun NotificationInbox(
     onToggleImportant: () -> Unit,
     onClearFilters: () -> Unit,
     onSelectKind: (NotificationKindFilter) -> Unit,
-    onSelectRepo: (String?) -> Unit,
+    onChooseProjects: () -> Unit,
+    onClosePicker: () -> Unit,
+    onPickerQuery: (String) -> Unit,
+    onTogglePickerProject: (String) -> Unit,
+    onLoadMorePicker: () -> Unit,
+    onRetryPicker: () -> Unit,
+    onConfirmPicker: () -> Unit,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -204,7 +229,7 @@ fun NotificationInbox(
                         onToggleImportant = onToggleImportant,
                         onClearFilters = onClearFilters,
                         onSelectKind = onSelectKind,
-                        onSelectRepo = onSelectRepo,
+                        onChooseProjects = onChooseProjects,
                     )
                 }
                 val notice = state.notice
@@ -277,6 +302,11 @@ fun NotificationInbox(
                     message = error.toMessage(),
                     onRetry = onRetry,
                 )
+                state.needsProjectSelection -> MessageState(
+                    message = "选择项目查看通知",
+                    actionLabel = "选择项目",
+                    onAction = onChooseProjects,
+                )
                 state.threads.isEmpty() -> MessageState(message = state.emptyMessage())
                 else -> NotificationList(
                     state = state,
@@ -291,6 +321,17 @@ fun NotificationInbox(
             }
         }
     }
+    state.picker?.let { picker ->
+        ProjectPickerSheet(
+            picker = picker,
+            onQuery = onPickerQuery,
+            onToggle = onTogglePickerProject,
+            onLoadMore = onLoadMorePicker,
+            onRetry = onRetryPicker,
+            onConfirm = onConfirmPicker,
+            onDismiss = onClosePicker,
+        )
+    }
 }
 
 @Composable
@@ -299,10 +340,9 @@ private fun FilterRow(
     onToggleImportant: () -> Unit,
     onClearFilters: () -> Unit,
     onSelectKind: (NotificationKindFilter) -> Unit,
-    onSelectRepo: (String?) -> Unit,
+    onChooseProjects: () -> Unit,
 ) {
     var sheet by remember { mutableStateOf<FilterSheet?>(null) }
-    val repoLabel = state.repos.firstOrNull { it.key == state.selectedRepoKey }?.label ?: "仓库"
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -345,30 +385,22 @@ private fun FilterRow(
             testTag = "notification-important",
         )
         InboxChip(
-            label = repoLabel,
-            selected = state.selectedRepoKey != null,
+            label = state.coverageLabel,
+            selected = !state.needsProjectSelection,
             showChevron = true,
-            onClick = { sheet = FilterSheet.Repo },
-            testTag = "notification-repo",
+            onClick = onChooseProjects,
+            testTag = "notification-projects",
         )
     }
     when (sheet) {
         FilterSheet.Inbox -> ChoiceSheet(
             title = "收件箱",
-            options = NotificationKindFilter.entries.map { Choice(it.name, it.chipLabel()) },
+            options = NotificationKindFilter.entries
+                .filter { it != NotificationKindFilter.All }
+                .map { Choice(it.name, it.chipLabel()) },
             selectedKey = state.kindFilter.name,
             onSelect = { key ->
                 onSelectKind(NotificationKindFilter.valueOf(key))
-                sheet = null
-            },
-            onDismiss = { sheet = null },
-        )
-        FilterSheet.Repo -> ChoiceSheet(
-            title = "仓库",
-            options = listOf(Choice("", "全部仓库")) + state.repos.map { Choice(it.key, it.label) },
-            selectedKey = state.selectedRepoKey.orEmpty(),
-            onSelect = { key ->
-                onSelectRepo(key.ifBlank { null })
                 sheet = null
             },
             onDismiss = { sheet = null },
@@ -377,7 +409,7 @@ private fun FilterRow(
     }
 }
 
-private enum class FilterSheet { Inbox, Repo }
+private enum class FilterSheet { Inbox }
 
 private data class Choice(val key: String, val label: String)
 
@@ -564,7 +596,7 @@ private fun NotificationList(
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LaunchedEffect(state.threads.size, state.kindFilter, state.importantOnly, state.selectedRepoKey) {
+                    LaunchedEffect(state.threads.size, state.kindFilter, state.importantOnly) {
                         if (listState.firstVisibleItemIndex > 0 || listState.canScrollForward) {
                             onLoadMore()
                         }
@@ -769,6 +801,8 @@ private fun SelectionTopBar(
 private fun MessageState(
     message: String,
     onRetry: (() -> Unit)? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
@@ -787,6 +821,14 @@ private fun MessageState(
                     Text(text = "重试")
                 }
             }
+            if (actionLabel != null && onAction != null) {
+                TextButton(
+                    onClick = onAction,
+                    modifier = Modifier.testTag("notification-choose-projects"),
+                ) {
+                    Text(text = actionLabel)
+                }
+            }
         }
     }
 }
@@ -799,10 +841,7 @@ private fun NotificationKindFilter.chipLabel(): String = when (this) {
 }
 
 private fun NotificationUiState.emptyMessage(): String = when {
-    repos.isEmpty() && !isLoading -> "最近没有可拉取通知的项目"
-    selectedRepoKey != null && kindFilter == NotificationKindFilter.Read -> "这个仓库没有已读通知"
-    selectedRepoKey != null && kindFilter == NotificationKindFilter.All -> "这个仓库没有未读通知"
-    selectedRepoKey != null -> "这个仓库没有通知"
+    needsProjectSelection -> "选择项目查看通知"
     importantOnly -> "没有重点通知"
     kindFilter == NotificationKindFilter.Read -> "没有已读通知"
     kindFilter == NotificationKindFilter.All -> "没有未读通知"
@@ -815,4 +854,169 @@ private fun ApiError.toMessage(): String = when (this) {
     ApiError.Forbidden -> "没有查看权限"
     ApiError.Network -> "网络连接失败"
     else -> "加载失败"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProjectPickerSheet(
+    picker: NotificationProjectPickerState,
+    onQuery: (String) -> Unit,
+    onToggle: (String) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surface,
+        contentColor = colors.onSurface,
+        tonalElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.9f)
+                .testTag("notification-project-picker"),
+        ) {
+            Text(
+                text = "选择项目",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "最多选择 $NotificationProjectCap 个，当前覆盖 ${picker.draftKeys.size} 个",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = picker.query,
+                onValueChange = onQuery,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("notification-project-search"),
+                singleLine = true,
+                placeholder = { Text(text = "搜索我的项目") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            )
+            when {
+                picker.isLoading && picker.items.isEmpty() -> Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+                picker.error != null && picker.items.isEmpty() -> Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = picker.error.toMessage(),
+                            color = colors.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onRetry) { Text(text = "重试") }
+                    }
+                }
+                picker.items.isEmpty() -> Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "没有可选择的项目",
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                else -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    items(picker.items, key = { it.key }) { project ->
+                        val checked = project.key in picker.draftKeys
+                        val enabled = checked || picker.draftKeys.size < NotificationProjectCap
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(enabled = enabled) { onToggle(project.key) }
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .testTag("notification-project-${project.key}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = project.label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = null,
+                                enabled = enabled,
+                                colors = CheckboxDefaults.colors(checkedColor = colors.primary),
+                            )
+                        }
+                    }
+                    if (!picker.endReached || picker.error != null) {
+                        item(key = "picker-footer") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (picker.error != null) {
+                                    TextButton(
+                                        onClick = onRetry,
+                                        modifier = Modifier.testTag("notification-project-retry"),
+                                    ) {
+                                        Text(text = "加载失败，点击重试")
+                                    }
+                                } else {
+                                    LaunchedEffect(picker.items.size) {
+                                        if (listState.canScrollForward || picker.items.isNotEmpty()) {
+                                            onLoadMore()
+                                        }
+                                    }
+                                    if (picker.isLoadingMore) {
+                                        CircularProgressIndicator(strokeWidth = 2.dp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onDismiss) { Text(text = "取消") }
+                TextButton(
+                    onClick = onConfirm,
+                    modifier = Modifier.testTag("notification-project-confirm"),
+                ) {
+                    Text(text = "确定")
+                }
+            }
+        }
+    }
 }

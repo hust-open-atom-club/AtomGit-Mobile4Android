@@ -151,6 +151,12 @@ class NotificationAlertSyncTest {
         override suspend fun clearSeen() {
             stored = AlertMemory()
         }
+
+        override suspend fun selectedProjects(): Set<String> = emptySet()
+
+        override suspend fun saveSelectedProjects(keys: Set<String>) = Unit
+
+        override suspend fun clearSelectedProjects() = Unit
     }
 
     private class FakeSystemNotifier : SystemNotifier {

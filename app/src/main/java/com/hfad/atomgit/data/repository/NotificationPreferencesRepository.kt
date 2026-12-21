@@ -18,4 +18,10 @@ interface NotificationPreferencesRepository {
 
     /** 退出登录时清掉已见 id，开关本身保留。 */
     suspend fun clearSeen()
+
+    suspend fun selectedProjects(): Set<String>
+
+    suspend fun saveSelectedProjects(keys: Set<String>)
+
+    suspend fun clearSelectedProjects()
 }
