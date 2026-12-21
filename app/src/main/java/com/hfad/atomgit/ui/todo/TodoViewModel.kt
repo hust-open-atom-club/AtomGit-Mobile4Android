@@ -6,6 +6,7 @@ import com.hfad.atomgit.data.model.TodoItem
 import com.hfad.atomgit.data.model.TodoPage
 import com.hfad.atomgit.data.remote.api.IssueState
 import com.hfad.atomgit.data.remote.api.PullState
+import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.data.remote.error.ApiResult
 import com.hfad.atomgit.data.repository.TodoListRefresh
 import com.hfad.atomgit.data.repository.TodoRepository
@@ -64,6 +65,32 @@ class TodoViewModel @Inject constructor(
         showCachedOrLoad(group = source.group, source = source)
     }
 
+    fun selectIssueState(issueState: IssueState) {
+        val current = _state.value
+        if (!current.source.supportsIssueState || issueState == current.issueState) return
+        caches.remove(current.source)
+        _state.value = current.copy(issueState = issueState, items = emptyList(), totalCount = null)
+        load(reset = true)
+    }
+
+    fun selectPullState(pullState: PullState) {
+        val current = _state.value
+        if (!current.source.supportsPullState || pullState == current.pullState) return
+        caches.remove(current.source)
+        _state.value = current.copy(pullState = pullState, items = emptyList(), totalCount = null)
+        load(reset = true)
+    }
+
+    fun selectProject(projectKey: String?) {
+        if (projectKey == _state.value.projectKey) return
+        _state.value = _state.value.copy(projectKey = projectKey)
+        publishFromCache()
+        val current = _state.value
+        if (current.projectKey != null && current.items.isEmpty() && !current.endReached && current.error == null) {
+            load(reset = false)
+        }
+    }
+
     fun refresh() = load(reset = true)
 
     fun loadMore() {
@@ -74,23 +101,33 @@ class TodoViewModel @Inject constructor(
     }
 
     /** 首屏失败重来一次；翻页失败重试下一页。 */
-    fun retry() = load(reset = _state.value.items.isEmpty())
+    fun retry() = load(reset = _state.value.items.isEmpty() && caches[_state.value.source]?.items.isNullOrEmpty())
 
     private fun showCachedOrLoad(group: TodoGroup, source: TodoSource) {
         job?.cancel()
+        val current = _state.value
         val cached = caches[source]
-        if (cached != null && cached.page > 0) {
-            _state.value = TodoUiState(
+        if (cached != null && cached.page > 0 && cached.matches(source, current.issueState, current.pullState)) {
+            _state.value = current.copy(
                 group = group,
                 source = source,
-                items = cached.items,
                 totalCount = cached.totalCount,
                 endReached = cached.endReached,
                 error = cached.error,
+                isLoading = false,
+                isLoadingMore = false,
             )
+            publishFromCache()
             return
         }
-        _state.value = TodoUiState(group = group, source = source)
+        _state.value = current.copy(
+            group = group,
+            source = source,
+            items = emptyList(),
+            totalCount = null,
+            endReached = false,
+            error = null,
+        )
         load(reset = true)
     }
 
@@ -109,11 +146,11 @@ class TodoViewModel @Inject constructor(
 
         job = viewModelScope.launch {
             var pageNumber = targetPage
-            var accumulated = if (reset) emptyList() else snapshot.items
+            var accumulated = if (reset) emptyList() else cached.items
             var lastTotalCount: Long? = if (reset) null else cached.totalCount
 
             while (true) {
-                when (val result = fetch(source, pageNumber)) {
+                when (val result = fetch(source, snapshot.issueState, snapshot.pullState, pageNumber)) {
                     is ApiResult.Success -> {
                         val page = result.value
                         val login = accountSource.get()?.login
@@ -130,17 +167,18 @@ class TodoViewModel @Inject constructor(
                             page = pageNumber,
                             endReached = endReached,
                             error = null,
+                            issueState = snapshot.issueState,
+                            pullState = snapshot.pullState,
                         )
+                        val visible = accumulated.filterByProject(snapshot.projectKey)
                         // 本页被客户端滤空但接口还有数据时，继续翻页，避免误显示空列表。
-                        if (fresh.isEmpty() && !endReached && page.items.isNotEmpty()) {
+                        if (visible.isEmpty() && !endReached && page.items.isNotEmpty()) {
                             pageNumber += 1
                             continue
                         }
-                        _state.value = _state.value.copy(
-                            items = accumulated,
+                        publish(
+                            loaded = accumulated,
                             totalCount = lastTotalCount,
-                            isLoading = false,
-                            isLoadingMore = false,
                             endReached = endReached,
                             error = null,
                         )
@@ -157,13 +195,14 @@ class TodoViewModel @Inject constructor(
                                 page = lastGoodPage,
                                 endReached = false,
                                 error = error,
+                                issueState = snapshot.issueState,
+                                pullState = snapshot.pullState,
                             )
                         }
-                        _state.value = _state.value.copy(
-                            items = accumulated,
+                        publish(
+                            loaded = accumulated,
                             totalCount = lastTotalCount,
-                            isLoading = false,
-                            isLoadingMore = false,
+                            endReached = false,
                             error = error,
                         )
                         return@launch
@@ -173,7 +212,40 @@ class TodoViewModel @Inject constructor(
         }
     }
 
-    private suspend fun fetch(source: TodoSource, page: Int): ApiResult<TodoPage> =
+    private fun publishFromCache() {
+        val cached = caches[_state.value.source] ?: TodoSourceCache()
+        publish(
+            loaded = cached.items,
+            totalCount = cached.totalCount,
+            endReached = cached.endReached,
+            error = cached.error,
+        )
+    }
+
+    private fun publish(
+        loaded: List<TodoItem>,
+        totalCount: Long?,
+        endReached: Boolean,
+        error: ApiError?,
+    ) {
+        val current = _state.value
+        _state.value = current.copy(
+            items = loaded.filterByProject(current.projectKey),
+            loadedProjects = loaded.mapNotNull { it.repoPath?.takeIf(String::isNotBlank) }.distinct(),
+            totalCount = totalCount,
+            isLoading = false,
+            isLoadingMore = false,
+            endReached = endReached,
+            error = error,
+        )
+    }
+
+    private suspend fun fetch(
+        source: TodoSource,
+        issueState: IssueState,
+        pullState: PullState,
+        page: Int,
+    ): ApiResult<TodoPage> =
         when (source) {
             TodoSource.AssignedIssues ->
                 repository.listAssignedOpenIssues(page = page, perPage = PerPage)
@@ -182,9 +254,9 @@ class TodoViewModel @Inject constructor(
             TodoSource.NeedMyReview ->
                 repository.listNeedMyReviewPulls(PullState.Open, page = page, perPage = PerPage)
             TodoSource.CreatedIssues ->
-                repository.listCreatedIssues(IssueState.Open, page = page, perPage = PerPage)
+                repository.listCreatedIssues(issueState, page = page, perPage = PerPage)
             TodoSource.CreatedPulls ->
-                repository.listCreatedByMePulls(PullState.Open, page = page, perPage = PerPage)
+                repository.listCreatedByMePulls(pullState, page = page, perPage = PerPage)
         }
 }
 
@@ -210,4 +282,19 @@ internal fun TodoItem.takeIfNeedsAction(source: TodoSource, login: String?): Tod
         }
         else -> this
     }
+}
+
+private fun List<TodoItem>.filterByProject(projectKey: String?): List<TodoItem> {
+    if (projectKey.isNullOrBlank()) return this
+    return filter { it.repoPath == projectKey }
+}
+
+private fun TodoSourceCache.matches(
+    source: TodoSource,
+    issueState: IssueState,
+    pullState: PullState,
+): Boolean = when {
+    source.supportsIssueState -> this.issueState == issueState
+    source.supportsPullState -> this.pullState == pullState
+    else -> true
 }
