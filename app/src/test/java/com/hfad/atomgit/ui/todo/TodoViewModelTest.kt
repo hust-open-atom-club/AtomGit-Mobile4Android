@@ -253,6 +253,77 @@ class TodoViewModelTest {
         viewModel.start()
 
         assertEquals(42L, viewModel.state.value.totalCount)
+        assertEquals("共 42 条", viewModel.state.value.countLabel())
+    }
+
+    @Test
+    fun missingTotalCountShowsLoadedCount() = runTest {
+        repository.enqueueAssigned(ok(issue(1), issue(2)))
+
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
+        viewModel.start()
+
+        assertNull(viewModel.state.value.totalCount)
+        assertEquals("已加载 2 条", viewModel.state.value.countLabel())
+    }
+
+    @Test
+    fun followingIssueStateRefetchesCreatedIssues() = runTest {
+        repository.enqueueAssigned(ok(issue(1)))
+        repository.enqueueCreatedIssues(ok(issue(9)))
+        repository.enqueueCreatedIssues(ok(issue(8, state = "closed")))
+
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
+        viewModel.start()
+        viewModel.selectGroup(TodoGroup.Following)
+        viewModel.selectIssueState(IssueState.Closed)
+
+        assertEquals(IssueState.Closed, viewModel.state.value.issueState)
+        assertEquals(listOf(8), viewModel.state.value.items.map { it.number })
+        assertEquals(Call.CreatedIssues(IssueState.Closed, 1, 30), repository.calls.last())
+    }
+
+    @Test
+    fun projectFilterKeepsLoadedItemsAndDoesNotRefetch() = runTest {
+        repository.enqueueAssigned(
+            ok(
+                issue(1, repoPath = "acme/demo"),
+                issue(2, repoPath = "acme/other"),
+            ),
+        )
+
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
+        viewModel.start()
+        val calls = repository.calls.size
+        viewModel.selectProject("acme/demo")
+
+        assertEquals(calls, repository.calls.size)
+        assertEquals(listOf(1), viewModel.state.value.items.map { it.number })
+        assertEquals("已加载结果中 1 条", viewModel.state.value.countLabel())
+        assertTrue(viewModel.state.value.projectFilterScopedToLoaded)
+    }
+
+    @Test
+    fun clientFilteredApproveCountDoesNotUseApiTotal() = runTest {
+        repository.enqueueAssigned(ok())
+        repository.enqueueApprove(
+            ApiResult.Success(
+                PagedItems(
+                    items = listOf(
+                        pull(1, assignees = listOf(TodoAssignee(login = "alice", accept = true))),
+                        pull(2, assignees = listOf(TodoAssignee(login = "alice", accept = false))),
+                    ),
+                    totalCount = 9,
+                ),
+            ),
+        )
+
+        val viewModel = TodoViewModel(repository, accountSource, TodoListRefresh())
+        viewModel.start()
+        viewModel.selectSource(TodoSource.NeedMyApprove)
+
+        assertEquals(listOf(2), viewModel.state.value.items.map { it.number })
+        assertEquals("已加载 1 条", viewModel.state.value.countLabel())
     }
 
     @Test
@@ -284,15 +355,19 @@ class TodoViewModelTest {
         assertNull(formatUpdatedAt(""))
     }
 
-    private fun issue(number: Int) = TodoItem(
+    private fun issue(
+        number: Int,
+        repoPath: String = "owner/repo",
+        state: String = "open",
+    ) = TodoItem(
         accountId = "acct-1",
         kind = TodoKind.Issue,
         number = number,
         title = "issue-$number",
-        repoPath = "owner/repo",
+        repoPath = repoPath,
         htmlUrl = null,
         updatedAt = "2026-01-01T00:00:00Z",
-        state = "open",
+        state = state,
         issueState = "待办的",
     )
 
@@ -320,7 +395,7 @@ class TodoViewModelTest {
         data class Assigned(val page: Int, val perPage: Int) : Call
         data class Approve(val page: Int, val perPage: Int) : Call
         data class Review(val page: Int, val perPage: Int) : Call
-        data class CreatedIssues(val page: Int, val perPage: Int) : Call
+        data class CreatedIssues(val state: IssueState, val page: Int, val perPage: Int) : Call
     }
 
     private class FakeTodoRepository : TodoRepository {
@@ -359,7 +434,7 @@ class TodoViewModelTest {
             page: Int,
             perPage: Int,
         ): ApiResult<PagedItems<TodoItem>> {
-            calls += Call.CreatedIssues(page, perPage)
+            calls += Call.CreatedIssues(state, page, perPage)
             return createdIssues.removeFirst()
         }
 

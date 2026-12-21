@@ -1,6 +1,7 @@
 package com.hfad.atomgit.ui.todo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,19 +20,25 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,11 +50,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hfad.atomgit.data.model.TodoItem
 import com.hfad.atomgit.data.model.TodoKind
+import com.hfad.atomgit.data.remote.api.IssueState
+import com.hfad.atomgit.data.remote.api.PullState
 import com.hfad.atomgit.data.repository.mapping.ownerRepoFromPageUrl
 import com.hfad.atomgit.data.remote.error.ApiError
 import com.hfad.atomgit.ui.components.InboxLayout
@@ -66,11 +77,12 @@ fun TodoScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { viewModel.start() }
-    // 用户切换来源时回到顶部；从详情页返回不动位置
-    var lastSource by remember { mutableStateOf(state.source) }
-    LaunchedEffect(state.source) {
-        if (lastSource == state.source) return@LaunchedEffect
-        lastSource = state.source
+    // 用户切换来源或筛选时回到顶部；从详情页返回不动位置
+    val filterKey = listOf(state.source, state.issueState, state.pullState, state.projectKey)
+    var lastFilterKey by remember { mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (lastFilterKey == filterKey) return@LaunchedEffect
+        lastFilterKey = filterKey
         listState.scrollToItem(0)
     }
 
@@ -99,6 +111,8 @@ fun TodoScreen(
                         Tab(
                             selected = group == state.group,
                             onClick = { viewModel.selectGroup(group) },
+                            selectedContentColor = colors.primary,
+                            unselectedContentColor = colors.onSurfaceVariant,
                             text = {
                                 Text(
                                     text = group.label(),
@@ -119,6 +133,12 @@ fun TodoScreen(
                     selected = state.source,
                     onSelect = viewModel::selectSource,
                 )
+                FilterChipRow(
+                    state = state,
+                    onSelectIssueState = viewModel::selectIssueState,
+                    onSelectPullState = viewModel::selectPullState,
+                    onSelectProject = viewModel::selectProject,
+                )
             }
         }
 
@@ -134,7 +154,7 @@ fun TodoScreen(
                     message = error.toMessage(),
                     onRetry = viewModel::retry,
                 )
-                state.items.isEmpty() -> EmptyOrError(message = state.source.emptyMessage())
+                state.items.isEmpty() -> EmptyOrError(message = state.emptyMessage())
                 else -> TodoList(
                     state = state,
                     listState = listState,
@@ -162,6 +182,206 @@ private fun CountPill(label: String) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterChipRow(
+    state: TodoUiState,
+    onSelectIssueState: (IssueState) -> Unit,
+    onSelectPullState: (PullState) -> Unit,
+    onSelectProject: (String?) -> Unit,
+) {
+    var pickingProject by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(
+                    horizontal = InboxLayout.screenHorizontal,
+                    vertical = InboxLayout.filterBarVertical,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.source.supportsIssueState) {
+                IssueState.entries.forEach { filter ->
+                    TodoFilterChip(
+                        selected = state.issueState == filter,
+                        onClick = { onSelectIssueState(filter) },
+                        label = filter.todoLabel(),
+                        testTag = "todo-issue-state-${filter.name}",
+                    )
+                }
+            }
+            if (state.source.supportsPullState) {
+                PullFilterOptions.forEach { filter ->
+                    TodoFilterChip(
+                        selected = state.pullState == filter,
+                        onClick = { onSelectPullState(filter) },
+                        label = filter.todoLabel(),
+                        testTag = "todo-pull-state-${filter.name}",
+                    )
+                }
+            }
+            TodoFilterChip(
+                selected = state.projectKey != null,
+                onClick = { pickingProject = true },
+                label = state.projectKey ?: "项目",
+                showChevron = true,
+                testTag = "todo-project",
+            )
+        }
+        if (state.projectKey != null) {
+            Text(
+                text = "项目筛选仅作用于当前已加载结果",
+                modifier = Modifier.padding(
+                    start = InboxLayout.screenHorizontal,
+                    end = InboxLayout.screenHorizontal,
+                    bottom = 8.dp,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+    if (pickingProject) {
+        ProjectSheet(
+            projects = state.loadedProjects,
+            selectedKey = state.projectKey,
+            onSelect = { key ->
+                onSelectProject(key)
+                pickingProject = false
+            },
+            onDismiss = { pickingProject = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProjectSheet(
+    projects: List<String>,
+    selectedKey: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surface,
+    ) {
+        Text(
+            text = "项目",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "当前已加载结果",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            ProjectOption(
+                label = "全部项目",
+                selected = selectedKey == null,
+                onClick = { onSelect(null) },
+            )
+            projects.forEach { project ->
+                ProjectOption(
+                    label = project,
+                    selected = project == selectedKey,
+                    onClick = { onSelect(project) },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun ProjectOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        RadioButton(selected = selected, onClick = null)
+    }
+}
+
+@Composable
+private fun TodoFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    testTag: String,
+    showChevron: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingIcon = if (showChevron) {
+            {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            null
+        },
+        shape = RoundedCornerShape(999.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = colors.primary,
+            selectedLabelColor = colors.onPrimary,
+            selectedTrailingIconColor = colors.onPrimary,
+            containerColor = colors.surfaceVariant,
+            labelColor = colors.onSurfaceVariant,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = colors.outline,
+            selectedBorderColor = colors.primary,
+        ),
+        modifier = Modifier.testTag(testTag),
+    )
+}
+
 @Composable
 private fun SourceChipRow(
     sources: List<TodoSource>,
@@ -180,30 +400,11 @@ private fun SourceChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         sources.forEach { source ->
-            FilterChip(
+            TodoFilterChip(
                 selected = source == selected,
                 onClick = { onSelect(source) },
-                label = {
-                    Text(
-                        text = source.chipLabel(),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (source == selected) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                },
-                shape = RoundedCornerShape(999.dp),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = colors.primary,
-                    selectedLabelColor = colors.onPrimary,
-                    containerColor = colors.surfaceVariant,
-                    labelColor = colors.onSurfaceVariant,
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = source == selected,
-                    borderColor = colors.outline,
-                    selectedBorderColor = colors.primary,
-                ),
-                modifier = Modifier.testTag("todo-source-${source.name}"),
+                label = source.chipLabel(),
+                testTag = "todo-source-${source.name}",
             )
         }
     }
@@ -248,7 +449,7 @@ private fun TodoList(
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LaunchedEffect(state.items.size, state.source) {
+                    LaunchedEffect(state.items.size, state.source, state.issueState, state.pullState, state.projectKey) {
                         if (listState.firstVisibleItemIndex > 0 || listState.canScrollForward) {
                             onLoadMore()
                         }
@@ -351,13 +552,6 @@ internal fun String?.splitOwnerRepo(): Pair<String, String>? {
     return owner to repo
 }
 
-private fun TodoUiState.countLabel(): String =
-    if (totalCount != null) {
-        "$totalCount · ${items.size}"
-    } else {
-        "${items.size} 条"
-    }
-
 private fun TodoGroup.label(): String = when (this) {
     TodoGroup.Pending -> "待处理"
     TodoGroup.Following -> "跟进"
@@ -371,12 +565,37 @@ private fun TodoSource.chipLabel(): String = when (this) {
     TodoSource.CreatedPulls -> "我的 PR"
 }
 
+private fun TodoUiState.emptyMessage(): String = when {
+    projectKey != null -> "当前已加载结果中没有这个项目的待办"
+    else -> source.emptyMessage()
+}
+
 private fun TodoSource.emptyMessage(): String = when (this) {
     TodoSource.AssignedIssues -> "没有指派给你的 Issue"
     TodoSource.NeedMyApprove -> "没有待你批准的 PR"
     TodoSource.NeedMyReview -> "没有待你评审的 PR"
     TodoSource.CreatedIssues -> "你还没有创建过 Issue"
     TodoSource.CreatedPulls -> "你还没有发起过 PR"
+}
+
+private fun IssueState.todoLabel(): String = when (this) {
+    IssueState.Open -> "打开"
+    IssueState.Closed -> "已关闭"
+    IssueState.All -> "全部"
+}
+
+private val PullFilterOptions = listOf(
+    PullState.Open,
+    PullState.Merged,
+    PullState.Closed,
+    PullState.All,
+)
+
+private fun PullState.todoLabel(): String = when (this) {
+    PullState.Open -> "打开"
+    PullState.Merged -> "已合并"
+    PullState.Closed -> "已关闭"
+    PullState.All -> "全部"
 }
 
 private fun ApiError.toMessage(): String = when (this) {
